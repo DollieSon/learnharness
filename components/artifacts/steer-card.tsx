@@ -3,7 +3,7 @@
 import { CheckIcon, CircleX } from "lucide-react";
 import type { PdfResult, ResearchResult, SubagentArtifactData } from "@/src/core";
 import type { LhViewMessage } from "@/src/core";
-import { isSubagentFailure } from "@/src/core";
+import { isSubagentFailure, messageAnchorId } from "@/src/core";
 import { DemoOutputCard } from "@/components/artifacts/demo-card";
 import { PdfBriefCard, ResearchBriefCard } from "@/components/artifacts/job-card";
 import { BlogResultCard, FactCheckCard } from "@/components/artifacts/blog-card";
@@ -56,10 +56,20 @@ export function SubagentSteerCard({ message }: { message: LhViewMessage }) {
 			) : (
 				<PdfCompleteBadge result={data.result as PdfResult} />
 			);
+		// The demo/figure cards carry the message anchor: the top-bar Demos
+		// menu (owner, 2026-11-11) scrolls to them through it.
 		case "demo":
-			return <DemoOutputCard output={data.result} messageId={message.id} initialInverted={data.ui?.inverted ?? false} />;
+			return (
+				<div id={messageAnchorId(message.id)} className="lh-source-passage">
+					<DemoOutputCard output={data.result} messageId={message.id} initialInverted={data.ui?.inverted ?? false} />
+				</div>
+			);
 		case "visual":
-			return <VisualOutputCard output={data.result} messageId={message.id} initialInverted={data.ui?.inverted ?? false} />;
+			return (
+				<div id={messageAnchorId(message.id)} className="lh-source-passage">
+					<VisualOutputCard output={data.result} messageId={message.id} initialInverted={data.ui?.inverted ?? false} />
+				</div>
+			);
 		case "blog": {
 			// The steer's id is "steer_<jobId>" — the share input names the job.
 			const jobId = (message.metadata as { subagentResult?: { jobId?: string } } | undefined)?.subagentResult?.jobId ?? "";
