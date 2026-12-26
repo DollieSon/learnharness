@@ -23,7 +23,7 @@ Inline prefix recovery includes physical LF + `u` → `\nu` and TAB + `o` → `\
 
 This policy deliberately targets typical model-authored math: whitespace followed by a variable can ambiguously spell a command. TeX parse success cannot resolve that ambiguity. A guard rejects partial command changes that introduce a parse failure, but parse success alone does not prove semantic preservation. Unbalanced/unsupported content is not generally rewritten into new mathematics; there are no language-specific decoders.
 
-In labelled answer/Why reveals, only the first direct paragraph is inline with its label; later paragraphs keep normal layout.
+In labelled answer reveals, only the first direct paragraph is inline with its label; later paragraphs keep normal layout.
 
 ## Historical answers
 
