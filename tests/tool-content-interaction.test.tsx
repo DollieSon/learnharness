@@ -45,13 +45,9 @@ test("actual select → submit → saved result → historical Why uses source d
 		assert.equal(persisted.details.explanation, explanation);
 		const saved = structuredClone(persisted.details);
 		await act(async () => root.render(<AnsweredCard answer={persisted.details} input={input} />));
-		const why = [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Why")!;
-		await act(async () => why.click());
-		assert.equal(host.querySelectorAll("mtr").length, 4, "question and revealed explanation retain their rows");
-		const paragraphs = host.querySelectorAll('[data-testid="tucked-explanation"] p');
+		assert.equal(host.querySelectorAll("mtr").length, 4, "question and explanation retain their rows");
+		const paragraphs = host.querySelectorAll('[data-testid="answer-explanation"] p');
 		assert.equal(paragraphs.length, 2, "recovered paragraphs remain distinct in Why");
-		assert.ok(paragraphs[0]!.parentElement!.classList.contains("[&>p:first-child]:inline"));
-		assert.ok(!paragraphs[0]!.parentElement!.classList.contains("[&_p]:inline"));
 		const annotations = [...host.querySelectorAll('annotation[encoding="application/x-tex"]')].map(n => n.textContent);
 		assert.equal(annotations.filter(t => t === String.raw`\nabla f`).length, 3);
 		assert.deepEqual(persisted.details, saved);
