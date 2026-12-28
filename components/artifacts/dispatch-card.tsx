@@ -3,7 +3,7 @@
 import { useContext } from "react";
 import { CheckIcon, SettingsIcon, XIcon } from "lucide-react";
 import { JobsContext } from "@/components/jobs-context";
-import { ChatActionsContext } from "@/components/chat";
+import { ChatActionsContext } from "@/components/chat-actions";
 import { isModelsRefusal, isProviderKeyRefusal, type JobKind, type JobRecord } from "@/src/core";
 import { BrailleSpinner } from "@/components/braille-spinner";
 
@@ -72,7 +72,7 @@ function DispatchRefusedCard({ label, line, button }: { label: string; line: str
 			<SettingsIcon className="size-3.5" />
 			<span className="font-medium uppercase tracking-wide">{label}</span>
 			<span>{line}</span>
-			{ctx && (
+			{ctx?.openSetup && (
 				<button
 					type="button"
 					data-testid="dispatch-setup-link"

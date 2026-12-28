@@ -28,10 +28,13 @@ export function DemosMenu({
 	messages,
 	scopeRef,
 	scrollContextRef,
+	onBeforeJump,
 }: {
 	messages: readonly LhViewMessage[];
 	scopeRef: RefObject<HTMLElement | null>;
 	scrollContextRef: RefObject<SessionScrollContext | null>;
+	/** Mounts any card the transcript has not reached yet. */
+	onBeforeJump?: () => void;
 }) {
 	const entries = useMemo(() => listSessionArtifacts(messages), [messages]);
 	const [open, setOpen] = useState(false);
@@ -70,6 +73,7 @@ export function DemosMenu({
 
 	const jumpTo = (entry: SessionArtifactEntry) => {
 		setOpen(false);
+		onBeforeJump?.();
 		const scope = scopeRef.current;
 		const target = document.getElementById(messageAnchorId(entry.messageId));
 		if (!scope || !target || !scope.contains(target)) return;

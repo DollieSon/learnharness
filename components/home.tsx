@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { CornerDownLeftIcon, DumbbellIcon, GlobeIcon } from "lucide-react";
 import { normalizeArticleUrl, useBlogEnabled } from "@/components/blog-enabled";
 import { BLOG_URL_ERROR } from "@/components/new-session";
 import { blogOpeningPrompt } from "@/src/core";
+import type { OpenGraphNode } from "@/components/graph-session-panel";
 import { GraphView } from "@/components/graph-view";
 import { MinimalHome } from "@/components/minimal-home";
 import { SetupDialog } from "@/components/setup-dialog";
@@ -20,6 +22,11 @@ import { PathInput } from "@/components/path-input";
 import { AttachFilesButton } from "@/components/attach-files-button";
 import { SessionStarter } from "@/components/start-session";
 import type { TurnUsage } from "@/src/core";
+
+/** Its own chunk: the panel brings the whole transcript renderer, which the
+ *  home page otherwise never needs. Fetched ahead of the first click. */
+const loadSessionPanel = () => import("@/components/graph-session-panel").then((m) => m.GraphSessionPanel);
+const GraphSessionPanel = dynamic(loadSessionPanel, { ssr: false });
 
 /**
  * Home — the knowledge graph is the main view, full-bleed edge to edge
@@ -179,8 +186,18 @@ export function Home({
 		}
 	};
 
+	// The session panel (owner, 2026-12-29): it sits BESIDE the whole home
+	// column, so the graph, its chrome and the composer all share the
+	// remaining width; in a narrow window it covers the column instead.
+	const [openNode, setOpenNode] = useState<OpenGraphNode | null>(null);
+	const closePanel = useCallback(() => setOpenNode(null), []);
+	useEffect(() => {
+		if (rendering) void loadSessionPanel();
+	}, [rendering]);
+
 	return (
-		<div className="relative h-dvh">
+		<div className="@container relative flex h-dvh">
+		<div className="relative min-w-0 flex-1">
 			{/* Window-drag strip (merged chrome, owner 2026-09-17): a dedicated
 			    mask element, deliberately FIRST in the DOM. Electron's app-region
 			    mask resolves by DOM order — a no-drag element subtracts only drag
@@ -206,6 +223,8 @@ export function Home({
 						practiceSelection={pickedIds}
 						onPracticeSelectionChange={setPracticeProps}
 						onChainSelectClose={() => setChainSelectOpen(false)}
+						openNodeId={openNode?.node.id ?? null}
+						onOpenNode={setOpenNode}
 					/>
 				) : (
 					<MinimalHome
@@ -345,6 +364,9 @@ export function Home({
 					/>
 				</div>
 			</div>
+
+		</div>
+			{openNode && <GraphSessionPanel key={openNode.node.id} open={openNode} onClose={closePanel} />}
 
 			{/* First-run setup (unconfigured): the CTA's target and the send
 			    interception's landing surface — stage 1 is the self-contained

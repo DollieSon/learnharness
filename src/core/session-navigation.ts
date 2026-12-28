@@ -19,9 +19,14 @@ export function messageIdFromHash(hash: string): string | null {
 }
 
 /** Old empty anchors do not mask a later real one. Ledger order, not date or
- * lexical order, selects the FIRST recorded message in this source. */
+ * lexical order, selects the FIRST recorded message in this source. Null for
+ * legacy chat-only provenance. */
+export function propositionMessageId(node: Pick<GraphNode, "provenance">, chatId: string): string | null {
+	return node.provenance.find((p) => p.chatId === chatId && p.messageId !== "")?.messageId ?? null;
+}
+
 export function propositionSessionHref(node: Pick<GraphNode, "provenance">, chatId: string): string {
-	const messageId = node.provenance.find((p) => p.chatId === chatId && p.messageId !== "")?.messageId;
+	const messageId = propositionMessageId(node, chatId);
 	return `/chat/${encodeURIComponent(chatId)}${messageId ? `#${encodeURIComponent(messageAnchorId(messageId))}` : ""}`;
 }
 

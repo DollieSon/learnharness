@@ -43,11 +43,14 @@
  *   - The persisted labelZoom setting keeps sigma's camera-ratio
  *     convention (1 = fit zoom, SMALLER = zoomed in): labels until
  *     zoom 0.5x means labels appear once zoomed in past 2x fit.
- *   - Click a node -> the detail card anchored just below it (flipping
- *     above near the bottom edge); any camera move dismisses it.
- *     Clicking the empty stage closes it. Search filtering hides nodes
- *     (and their edges) from rendering, picking, hover, AND labels;
- *     an open card closes if its node is filtered out.
+ *   - Hover a node -> the detail card anchored just below it (flipping
+ *     above near the bottom edge); any camera move dismisses it, and it
+ *     stays while the pointer is on it. Click a node -> its session panel
+ *     beside the graph (graph-session-panel.tsx; the home page owns the
+ *     layout). Clicking the empty stage closes both. Search filtering hides
+ *     nodes (and their edges) from rendering, picking, hover, AND labels;
+ *     an open card closes if its node is filtered out. (Owner, 2026-12-29:
+ *     the card used to open on click.)
  *
  * Rendering settings (2026-09-13): the gear in the search panel reveals
  * five sliders (node size, edge width, arrowhead length, label size, the
@@ -67,12 +70,14 @@ import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, use
 import { NotesImportControl, NotesImportErrors, NotesImportNotices, useNotesImport } from "@/components/notes-import.tsx";
 import Link from "next/link";
 import { FileTextIcon, ListTreeIcon, Loader2Icon, SearchIcon, SettingsIcon, WaypointsIcon } from "lucide-react";
-import { incrementalLayout, propositionSessionHref, type GraphCostSummary, type GraphNode, type GraphSnapshot } from "@/src/core";
+import { incrementalLayout, propositionMessageId, propositionSessionHref, type GraphCostSummary, type GraphNode, type GraphSnapshot } from "@/src/core";
 import { planCostLabel } from "@/components/usage-format";
 import { GraphCanvasRenderer, type GraphRenderSettings } from "./graph-canvas.ts";
 import { usePopoverDismiss } from "@/components/popover-dismiss";
 import { useActivity } from "@/components/activity-dock";
 import { useServerEvent, useServerResync } from "@/components/server-events";
+import type { OpenGraphNode } from "@/components/graph-session-panel";
+import { openingExcerpt } from "@/components/session-excerpt";
 import { MenuShell } from "@/components/menu-shell.tsx";
 import { DeleteNodeDialog } from "@/components/delete-node-dialog.tsx";
 import { ChainTableOverlay } from "@/components/chain-table.tsx";
@@ -222,9 +227,19 @@ interface Selection {
 	/** The sources that touched this node: chat ids (deep-linkable sessions)
 	 *  and notes-source ids ("src_…" — imported files, static entries). */
 	sourceIds: string[];
-	/** Node position in container pixels (at click time; camera moves
+	/** Pointer position in container pixels (when the card opened; camera moves
 	 *  dismiss the card, so it never needs re-anchoring). */
 	anchor: { x: number; y: number };
+}
+
+/** Hover intent: how long a node is pointed at before its card opens, and
+ *  how long the pointer may be off both node and card before it closes. */
+const HOVER_OPEN_MS = 200;
+const HOVER_CLOSE_MS = 250;
+
+function openGraphNode(snap: GraphSnapshot, nodeId: string): OpenGraphNode | null {
+	const node = snap.nodes.find((n) => n.id === nodeId);
+	return node ? { node, sourceIds: snap.nodeSessions[nodeId] ?? [], sessions: snap.sessions, fileSources: snap.fileSources } : null;
 }
 
 /** One labeled range row for the rendering-settings panel. */
@@ -929,7 +944,13 @@ export function GraphView({
 	practiceSelection,
 	onPracticeSelectionChange,
 	onChainSelectClose,
+	openNodeId = null,
+	onOpenNode,
 }: {
+	/** The node whose session panel is open. The home page owns it: the panel
+	 *  sits beside the whole home column, not inside the graph. */
+	openNodeId?: string | null;
+	onOpenNode?: (open: OpenGraphNode | null) => void;
 	/** PRACTICE SELECT (owner vision, 2026-10-04): the LIFTED, persistent
 	 *  pick set — every check/clear in the chain table (however opened)
 	 *  reports the full node list up immediately; the composer-side chip
@@ -949,6 +970,29 @@ export function GraphView({
 	// constructed once, so they read through this ref, never a closure).
 	const snapshotRef = useRef<GraphSnapshot | null>(null);
 	snapshotRef.current = snapshot;
+	const onOpenNodeRef = useRef(onOpenNode);
+	onOpenNodeRef.current = onOpenNode;
+	const openNodeIdRef = useRef(openNodeId);
+	openNodeIdRef.current = openNodeId;
+
+	// The hover card's one pending transition (open or close): whichever was
+	// asked for last wins.
+	const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+	const settleHover = useCallback((delay: number, next: () => Selection | null) => {
+		clearTimeout(hoverTimer.current);
+		hoverTimer.current = setTimeout(() => setSelected(next()), delay);
+	}, []);
+	const closeHoverCard = useCallback(() => {
+		clearTimeout(hoverTimer.current);
+		setSelected(null);
+	}, []);
+	useEffect(() => () => clearTimeout(hoverTimer.current), []);
+
+	// The open panel follows the graph: a refetch refreshes its node, and a
+	// deleted node closes it.
+	useEffect(() => {
+		if (snapshot && openNodeId !== null) onOpenNodeRef.current?.(openGraphNode(snapshot, openNodeId));
+	}, [snapshot, openNodeId]);
 
 	// Search panel state: the query text + the settings section toggle.
 	const [query, setQuery] = useState("");
@@ -1317,22 +1361,34 @@ export function GraphView({
 		const renderer = new GraphCanvasRenderer(
 			canvas,
 			{
-				onSelect: (nodeId, pos) => {
-					const snap = snapshotRef.current;
-					const node = snap?.nodes.find((n) => n.id === nodeId);
-					if (!snap || !node) return;
-					setSelected({
-						node,
-						sourceIds: snap.nodeSessions[node.id] ?? [],
-						anchor: pos,
+				onSelect: (nodeId) => {
+					const open = snapshotRef.current && openGraphNode(snapshotRef.current, nodeId);
+					if (!open) return;
+					closeHoverCard();
+					onOpenNodeRef.current?.(open);
+				},
+				onHover: (nodeId, pos) => {
+					// The open panel already says everything the card would.
+					const open = nodeId !== null && nodeId !== openNodeIdRef.current && snapshotRef.current ? openGraphNode(snapshotRef.current, nodeId) : null;
+					if (!open) return settleHover(HOVER_CLOSE_MS, () => null);
+					settleHover(HOVER_OPEN_MS, () => {
+						// The likely next step is a click: start its request now. A
+						// failure is the click's to report.
+						const chatId = open.sourceIds.find((id) => open.fileSources[id] === undefined);
+						if (chatId !== undefined) openingExcerpt(chatId, propositionMessageId(open.node, chatId)).catch(() => {});
+						return { node: open.node, sourceIds: open.sourceIds, anchor: pos };
 					});
 				},
-				onStageClick: () => setSelected(null),
+				onStageClick: () => {
+					closeHoverCard();
+					onOpenNodeRef.current?.(null);
+				},
 				// Right-click → the node context menu (node interlude). Null
 				// (empty stage) closes a stale menu; a pick opens one anchored
 				// at the pointer. The name comes from the snapshot — what the
 				// canvas shows is what the menu and dialog speak.
 				onContext: (nodeId, pos) => {
+					closeHoverCard();
 					if (nodeId === null) {
 						setCtxNode(null);
 						return;
@@ -1346,7 +1402,7 @@ export function GraphView({
 				// context menu closes with it: a menu floating over a moved
 				// graph is anchored to nothing.
 				onCameraMove: (t) => {
-					setSelected(null);
+					closeHoverCard();
 					setCtxNode(null);
 					persistCamera(t);
 				},
@@ -1378,7 +1434,12 @@ export function GraphView({
 			}
 			renderer.destroy();
 		};
-	}, [isEmpty]);
+	}, [isEmpty, closeHoverCard, settleHover]);
+
+	// Opening the panel narrows the canvas; its node must stay in view.
+	useEffect(() => {
+		rendererRef.current?.keepInView(openNodeId);
+	}, [openNodeId, isEmpty]);
 
 	// Feed #1 — data: positions + edges + clusters + resolved colors. Runs
 	// after the layout effect (same commit, declaration order) and after
@@ -1439,7 +1500,7 @@ export function GraphView({
 		rendererRef.current?.setPhysicsTuning(physicsTuning);
 	}, [physicsTuning, isEmpty]);
 
-	// Position the detail card: below the clicked node, flipped above near
+	// Position the detail card: below the hovered node, flipped above near
 	// the bottom edge, clamped horizontally. Imperative (ref + layout effect,
 	// before paint) because the flip needs the card's measured height.
 	useLayoutEffect(() => {
@@ -1613,6 +1674,14 @@ export function GraphView({
 			{selected && !isEmpty && (
 				<div
 					ref={cardRef}
+					data-testid="node-hover-card"
+					// On the card, the pointer is off the canvas: keep it open so
+					// its session links are reachable.
+					// OVER, not enter: React derives enter from the canvas's
+					// pointerOUT, which runs before the canvas's own leave
+					// handler — and that handler starts the close timer.
+					onPointerOver={() => clearTimeout(hoverTimer.current)}
+					onPointerLeave={() => settleHover(HOVER_CLOSE_MS, () => null)}
 					// Positioned imperatively in the layout effect above; hidden
 					// until placed so the flip never flashes in the wrong spot.
 					style={{ visibility: "hidden", left: 0, top: 0 }}
