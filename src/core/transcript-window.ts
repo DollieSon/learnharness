@@ -16,9 +16,6 @@ import type { LhViewMessage, LhViewPart } from "./view.ts";
  * tool one-liners cost a fraction, so a long tool run still ends a window.
  */
 
-/** The session page's first paint, and what each later growth step adds. */
-export const TRANSCRIPT_INITIAL_BLOCKS = 10;
-export const TRANSCRIPT_STEP_BLOCKS = 8;
 /** The panel's window: blocks either side of the passage, and per scroll load. */
 export const EXCERPT_SIDE_BLOCKS = 5;
 export const EXCERPT_STEP_BLOCKS = 8;

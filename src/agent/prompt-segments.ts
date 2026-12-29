@@ -33,6 +33,8 @@ import { PATHS, PROMPTS_OVERRIDE_DIR } from "../../config.ts";
 import { FRAGMENT_RE, isValidSegmentPath, type PromptAgent, type PromptComposeOptions, type PromptSegmentInfo } from "../core/prompt-segments.ts";
 
 const PROMPTS_DIR = path.join(PATHS.root, "src", "agent", "prompts");
+const SAVED_SESSION_EVIDENCE_FILE = "18-saved-session-evidence.md";
+export const SAVED_SESSION_EVIDENCE_SEGMENT = `shared/${SAVED_SESSION_EVIDENCE_FILE}`;
 
 /** Shared fragments the PRACTICE agent composes: the VOICE, ACCURACY,
  *  and MENTAL-MODEL chunks joined the formatting guide (owner rounds 13
@@ -40,7 +42,8 @@ const PROMPTS_DIR = path.join(PATHS.root, "src", "agent", "prompts");
  *  truth contract, and the thinking-fields doctrine are ONE law across
  *  every agent. The question/confidence/file mechanics stay out
  *  (practice has no such tools). */
-const PRACTICE_SHARED_FRAGMENTS = ["10-voice.md", "15-accuracy.md", "16-mental-model.md", "40-formatting.md"];
+const PRACTICE_SHARED_FRAGMENTS = ["10-voice.md", "15-accuracy.md", "16-mental-model.md", "17-learning-evidence.md",
+	SAVED_SESSION_EVIDENCE_FILE, "35-side-conversations.md", "40-formatting.md"];
 
 /** Absolute path for an override file (unchecked — validate first). */
 function overrideFileFor(segmentPath: string): string {
@@ -65,7 +68,7 @@ export function readPromptOverride(segmentPath: string): string | null {
  *  method lead; the shared tool/file/format mechanics are an appendix).
  *  The exact order composeInstructions composes them in. */
 export function listSourceSegments(
-	agent: PromptAgent,
+	agent: PromptAgent | "free",
 	opts: PromptComposeOptions = {},
 ): Array<{ path: string; shared: boolean; file: string }> {
 	// PRACTICE (owner, 2026-10-04): its own directory plus a CURATED
@@ -77,6 +80,8 @@ export function listSourceSegments(
 	const segments: Array<{ path: string; shared: boolean; file: string }> = agent === "practice" ? [] : [
 		{ path: "system-prompt.md", shared: true, file: PATHS.teacherPrompt },
 	];
+	// Free kinds get only the base unless they explicitly name segments.
+	if (agent === "free") return segments;
 	// The agent's own fragments, then (blog sessions, plan M4) the
 	// blog-session fragments for that agent.
 	const dirs: string[] = [agent];
@@ -91,7 +96,7 @@ export function listSourceSegments(
 	}
 	const sharedDir = path.join(PROMPTS_DIR, "shared");
 	if (fs.existsSync(sharedDir)) {
-		// The practice allowlist (owner, 2026-10-04 late): formatting only.
+		// Practice shares selected doctrine, not the teaching mechanics.
 		const allow = agent === "practice" ? PRACTICE_SHARED_FRAGMENTS : null;
 		const sharedFragments = fs
 			.readdirSync(sharedDir)
@@ -111,33 +116,46 @@ export function listSourceSegments(
  * switch on AND the override file exists.
  */
 export function effectivePromptSegments(
-	agent: PromptAgent,
+	agent: PromptAgent | "free",
 	switches: Record<string, boolean>,
 	opts: PromptComposeOptions = {},
 ): PromptSegmentInfo[] {
-	return listSourceSegments(agent, opts).map((segment) => {
-		let sourceText: string;
-		try {
-			sourceText = fs.readFileSync(segment.file, "utf-8");
-		} catch {
-			sourceText = ""; // source unreadable — the agent loader would crash anyway
-		}
-		const overrideText = readPromptOverride(segment.path);
-		return {
-			path: segment.path,
-			sourceText,
-			overrideText,
-			enabled: switches[segment.path] === true && overrideText !== null,
-			shared: segment.shared,
-		};
-	});
+	return listSourceSegments(agent, opts).map((segment) => readSegment(segment, switches));
 }
 
-/** Every known segment path across both agents (route validation). */
-export function allSegmentPaths(): string[] {
-	const paths = new Set<string>();
+type SourceSegment = ReturnType<typeof listSourceSegments>[number];
+
+function readSegment(segment: SourceSegment, switches: Record<string, boolean>): PromptSegmentInfo {
+	let sourceText: string;
+	try { sourceText = fs.readFileSync(segment.file, "utf-8"); }
+	catch { sourceText = ""; }
+	const overrideText = readPromptOverride(segment.path);
+	return { path: segment.path, sourceText, overrideText, enabled: switches[segment.path] === true && overrideText !== null, shared: segment.shared };
+}
+
+function allSourceSegments(): Map<string, SourceSegment> {
+	const segments = new Map<string, SourceSegment>();
 	for (const agent of ["prober", "teacher", "practice"] as const) {
-		for (const segment of listSourceSegments(agent, { blog: true })) paths.add(segment.path);
+		for (const segment of listSourceSegments(agent, { blog: true })) segments.set(segment.path, segment);
 	}
-	return [...paths].sort();
+	return segments;
+}
+
+/** Every known segment path across the native agents. */
+export function allSegmentPaths(): string[] {
+	return [...allSourceSegments().keys()].sort();
+}
+
+/** Read only the shipped segments a plugin actually selected for its recipe. */
+export function referencedPromptTexts(paths: readonly string[], switches: Record<string, boolean>): ReadonlyMap<string, string> {
+	if (paths.length === 0) return new Map();
+	const sources = allSourceSegments();
+	const texts = new Map<string, string>();
+	for (const id of new Set(paths)) {
+		const segment = sources.get(id);
+		if (!segment) throw new Error(`Unknown host prompt segment: ${id}`);
+		const { enabled, overrideText, sourceText } = readSegment(segment, switches);
+		texts.set(id, enabled ? overrideText! : sourceText);
+	}
+	return texts;
 }

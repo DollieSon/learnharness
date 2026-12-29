@@ -38,6 +38,7 @@ export const SEARCH_ENGINES = [
 	{ id: "exa", label: "Exa", envVar: "EXA_API_KEY" },
 	{ id: "firecrawl", label: "Firecrawl", envVar: "FIRECRAWL_API_KEY" },
 	{ id: "ollama", label: "Ollama", envVar: "OLLAMA_API_KEY" },
+	{ id: "deepseek-search", label: "DeepSeek Search", envVar: "DEEPSEEK_SEARCH_API_KEY" },
 ] as const;
 
 /** A keyed engine's id. */
@@ -88,11 +89,11 @@ export interface SearxngStatus {
 
 /** A live search engine: an id (for status/labels) + one operation. The
  *  adapters own their wire protocol (fetch, timeouts, error mapping) —
- *  callers see only this. `search` throws on failure (adapters map HTTP
- *  errors to clear Error messages); the tool layer catches and reports. */
+ *  callers see only this. Adapters can use the tool's signal to cancel
+ *  transport work. `search` throws on failure; the tool catches and reports. */
 export interface SearchProvider {
 	id: SearchEngineId;
-	search(query: string, count: number): Promise<SearchHit[]>;
+	search(query: string, count: number, signal?: AbortSignal): Promise<SearchHit[]>;
 }
 
 /** Why search is (un)available — the honest status the UI and the tool

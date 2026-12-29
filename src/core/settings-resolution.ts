@@ -28,11 +28,14 @@ import type { ChatSettings } from "./contracts/chat.ts";
 import type { BlogSettings, SearchSettings } from "./search.ts";
 import {
 	BACKGROUND_MODEL_ROLES,
+	DISCLOSURE_KINDS,
 	FACTORY_SETTINGS,
 	MODEL_SLOTS,
 	ROLE_SLOT,
 	type AgentSettings,
+	type AppearanceSettings,
 	type BackgroundModelRole,
+	type DisclosureKind,
 	type FactorySettings,
 	type GeneralSettings,
 	type DictationSettings,
@@ -70,12 +73,18 @@ export interface EffectiveModelSpec {
 /** The concrete appearance view — same shape as the factory's. */
 export type EffectiveAppearance = FactorySettings["appearance"];
 
+export function resolveExpandByDefault(stored: AppearanceSettings["expandByDefault"]): Record<DisclosureKind, boolean> {
+	const factory = FACTORY_SETTINGS.appearance.expandByDefault;
+	return Object.fromEntries(DISCLOSURE_KINDS.map((kind) => [kind, stored?.[kind] ?? factory[kind]])) as Record<DisclosureKind, boolean>;
+}
+
 /** The concrete view: every knob resolved, no absent fields. */
 export interface EffectiveSettings {
 	general: Required<GeneralSettings>;
 	/** `engine` stays absent when unset: its default is the server platform's. */
 	dictation: FactorySettings["dictation"] & Pick<DictationSettings, "engine">;
 	agent: {
+		workerRequestConcurrency: number;
 		models: Record<BackgroundModelRole, EffectiveModelSpec | undefined>;
 		/** Delta map as stored — consumers resolve absent key → enabled. */
 		tools: Record<string, boolean>;
@@ -122,6 +131,16 @@ export function resolveConversationSpec(
 		id: model.id,
 		thinkingLevel: chat?.thinkingLevel ?? strong?.thinkingLevel,
 	};
+}
+
+/** Side questions (#16): the chat's own conversation chain, under the
+ *  optional agent.models.sideQuestion override (field by field). */
+export function resolveSideQuestionSpec(chat: ChatSettings | undefined, record: UserSettings | null): EffectiveModelSpec | null {
+	const conversation = resolveConversationSpec(chat, resolveSlot(record?.models?.strong));
+	const override = record?.agent?.models?.sideQuestion;
+	const model = override?.model ?? (conversation ? { provider: conversation.provider, id: conversation.id } : undefined);
+	if (!model) return null;
+	return { provider: model.provider, id: model.id, thinkingLevel: override?.thinkingLevel ?? conversation?.thinkingLevel };
 }
 
 /** Full-chain resolution for ANY role (BYOK, owner 2026-09-22):
@@ -190,12 +209,9 @@ export function resolveSettings(record: UserSettings | null): EffectiveSettings 
 		general: {
 			autoUpdate: record?.general?.autoUpdate ?? FACTORY_SETTINGS.general.autoUpdate,
 		},
-		dictation: {
-			language: record?.dictation?.language ?? FACTORY_SETTINGS.dictation.language,
-			whisperModel: record?.dictation?.whisperModel ?? FACTORY_SETTINGS.dictation.whisperModel,
-			...(record?.dictation?.engine ? { engine: record.dictation.engine } : {}),
-		},
+		dictation: { ...FACTORY_SETTINGS.dictation, ...record?.dictation },
 		agent: {
+			workerRequestConcurrency: agent.workerRequestConcurrency ?? FACTORY_SETTINGS.agent.workerRequestConcurrency,
 			models,
 			tools: agent.tools ?? {},
 			prompts: agent.prompts ?? {},
@@ -209,16 +225,22 @@ export function resolveSettings(record: UserSettings | null): EffectiveSettings 
 			vision: resolveSlot(modelsSection.vision),
 		},
 		appearance: {
-			mode: appearance.mode ?? factoryAppearance.mode,
+			theme: appearance.theme ?? factoryAppearance.theme,
 			background: appearance.background ?? factoryAppearance.background,
+			colors: appearance.colors ?? factoryAppearance.colors,
 			fontFamily: appearance.fontFamily ?? factoryAppearance.fontFamily,
 			proseFontSize: appearance.proseFontSize ?? factoryAppearance.proseFontSize,
+			codeLigatures: appearance.codeLigatures ?? factoryAppearance.codeLigatures,
 			sessionNameSerif: appearance.sessionNameSerif ?? factoryAppearance.sessionNameSerif,
+			compactSessionList: appearance.compactSessionList ?? factoryAppearance.compactSessionList,
+			transcriptMaxWidth: appearance.transcriptMaxWidth ?? factoryAppearance.transcriptMaxWidth,
+			adaptiveQuestions: appearance.adaptiveQuestions ?? factoryAppearance.adaptiveQuestions,
 			mdRendering: {
 				headingWeight: md.headingWeight ?? factoryMd.headingWeight,
 				boldColor: md.boldColor ?? factoryMd.boldColor,
 				italicColor: md.italicColor ?? factoryMd.italicColor,
 			},
+			expandByDefault: resolveExpandByDefault(appearance.expandByDefault),
 		},
 		graph: {
 			// Wave 7 collapse (owner ruling 2026-09-23): the master switch ONLY —
@@ -235,6 +257,7 @@ export function resolveSettings(record: UserSettings | null): EffectiveSettings 
 		},
 		compaction: {
 			thresholdTokens: record?.compaction?.thresholdTokens ?? FACTORY_SETTINGS.compaction.thresholdTokens,
+			includeReasoning: record?.compaction?.includeReasoning ?? FACTORY_SETTINGS.compaction.includeReasoning,
 		},
 		customProvider: {
 			baseUrl: record?.customProvider?.baseUrl ?? "",
@@ -254,6 +277,14 @@ export function resolveSettings(record: UserSettings | null): EffectiveSettings 
  */
 export function extractionEnabled(graph: { enabled: boolean }): boolean {
 	return graph.enabled;
+}
+
+/**
+ * A plugin record's extraction switch (stage C, owner q54): host-owned,
+ * default on, independent of graph.enabled. Reads the raw delta record.
+ */
+export function recordExtractionEnabled(settings: { records?: Record<string, { extraction?: boolean }> } | null | undefined, recordKindId: string): boolean {
+	return settings?.records?.[recordKindId]?.extraction !== false;
 }
 
 /**

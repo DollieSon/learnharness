@@ -1,15 +1,12 @@
 "use client";
 
 /**
- * Settings → Providers → Dictation: the engine choice and the local Whisper
- * panel (local Whisper wave, 2026-11-03). The panel downloads the pinned
+ * Settings → Providers → Dictation: the local Whisper engine's panel (local Whisper wave, 2026-11-03). The panel downloads the pinned
  * whisper.cpp CUDA build and a curated model, shows progress, and reports
- * the server process LearnHarness runs. Windows only; elsewhere the Local
- * Whisper option is shown disabled.
+ * the server process LearnHarness runs. Windows only.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-	type DictationEngine,
 	type WhisperDownloadTarget,
 	type WhisperModelId,
 	type WhisperStatus,
@@ -61,37 +58,6 @@ export function useWhisperStatus() {
 
 type WhisperStatusState = ReturnType<typeof useWhisperStatus>;
 
-/** The effective engine: the saved choice, else the server platform's default. */
-export function effectiveEngine(saved: DictationEngine | undefined, status: WhisperStatus | null): DictationEngine | undefined {
-	return saved ?? status?.defaultEngine;
-}
-
-export function DictationEngineSetting({ whisper }: { whisper: WhisperStatusState }) {
-	const preference = useDictationLanguage();
-	const active = useDictationActive();
-	const engine = effectiveEngine(preference.engine, whisper.status);
-	const supported = whisper.status?.platformSupported ?? false;
-	const pick = async (next: string) => {
-		if (next !== "deepgram" && next !== "whisper-local") return;
-		await preference.saveSection({ engine: next });
-		// The server converges after the write; follow its process status.
-		void whisper.refresh();
-	};
-	return <SettingsRow label="Engine" testid="row-dictation-engine" dimmed={active}>
-		<ThinSelect
-			value={engine ?? ""}
-			onChange={(next) => void pick(next)}
-			ariaLabel="Dictation engine"
-			testid="dictation-engine"
-			disabled={active || preference.saving || engine === undefined}
-		>
-			{engine === undefined && <option value="">—</option>}
-			<option value="whisper-local" disabled={!supported}>{supported ? "Local Whisper" : "Local Whisper (Windows only)"}</option>
-			<option value="deepgram">Deepgram</option>
-		</ThinSelect>
-	</SettingsRow>;
-}
-
 function processLabel(status: WhisperStatus, labelOf: (id: WhisperModelId) => string): string {
 	const { phase, model, error } = status.process;
 	if (phase === "running") return `Running · ${model ? labelOf(model) : ""}`;
@@ -100,6 +66,10 @@ function processLabel(status: WhisperStatus, labelOf: (id: WhisperModelId) => st
 	if (!status.server.installed) return "Not installed";
 	if (!status.models.find((m) => m.id === status.model)?.installed) return "Model not downloaded";
 	return "Stopped";
+}
+
+export function WhisperDictationSettings() {
+	return <WhisperPanel whisper={useWhisperStatus()} />;
 }
 
 export function WhisperPanel({ whisper }: { whisper: WhisperStatusState }) {
@@ -111,6 +81,9 @@ export function WhisperPanel({ whisper }: { whisper: WhisperStatusState }) {
 
 	if (!status) {
 		return <p className="px-1 text-xs text-muted-foreground" data-testid="whisper-panel">{error ?? "Loading local Whisper status…"}</p>;
+	}
+	if (!status.platformSupported) {
+		return <p className="px-1 text-xs text-muted-foreground" data-testid="whisper-panel">Local Whisper runs on Windows only. Choose another engine.</p>;
 	}
 	const labelOf = (id: WhisperModelId) => status.models.find((m) => m.id === id)?.label ?? id;
 	const selected = status.models.find((m) => m.id === status.model);
@@ -132,7 +105,7 @@ export function WhisperPanel({ whisper }: { whisper: WhisperStatusState }) {
 	const pickModel = async (next: string) => {
 		const model = status.models.find((m) => m.id === next);
 		if (!model) return;
-		await preference.saveSection({ whisperModel: model.id });
+		await preference.savePatch({ whisperModel: model.id });
 		void refresh();
 	};
 
@@ -149,9 +122,8 @@ export function WhisperPanel({ whisper }: { whisper: WhisperStatusState }) {
 		<SettingsRow label="Model" hint={selected ? `${megabytes(selected.sizeBytes)}${selected.installed ? " · downloaded" : ""}` : undefined} testid="row-whisper-model" dimmed={active}>
 			<div className="flex items-center gap-2">
 				{selected && !selected.installed && <Button type="button" size="xs" variant="outline" disabled={busy || !!download} onClick={() => void get(selected.id)} data-testid="whisper-download-model">Download</Button>}
-				<ThinSelect value={status.model} onChange={(next) => void pickModel(next)} ariaLabel="Whisper model" testid="whisper-model" disabled={active || preference.saving}>
-					{status.models.map((m) => <option key={m.id} value={m.id}>{m.label}{m.installed ? " ✓" : ""}</option>)}
-				</ThinSelect>
+				<ThinSelect value={status.model} onChange={(next) => void pickModel(next)} ariaLabel="Whisper model" testid="whisper-model" disabled={active || preference.saving}
+					options={status.models.map((m) => ({ value: m.id, label: m.installed ? `${m.label} ✓` : m.label }))} />
 			</div>
 		</SettingsRow>
 		{download && <div className="flex items-center justify-between gap-3 px-1" data-testid="whisper-download-progress">
@@ -162,10 +134,10 @@ export function WhisperPanel({ whisper }: { whisper: WhisperStatusState }) {
 			</span>
 			<Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => void run(cancelWhisperDownload)} data-testid="whisper-download-cancel">Cancel</Button>
 		</div>}
-		{status.downloadError && !download && <p role="alert" className="px-1 text-xs text-red-400" data-testid="whisper-download-error">
+		{status.downloadError && !download && <p role="alert" className="px-1 text-xs text-error" data-testid="whisper-download-error">
 			Download failed: {status.downloadError.message}
 		</p>}
-		{actionError && <p role="alert" className="px-1 text-xs text-red-400">{actionError}</p>}
+		{actionError && <p role="alert" className="px-1 text-xs text-error">{actionError}</p>}
 		<p role="status" className="px-1 text-xs text-muted-foreground" data-testid="whisper-process">Status: {processLabel(status, labelOf)}</p>
 		<p className="px-1 text-[11px] leading-relaxed text-muted-foreground/70" data-testid="whisper-setup-hint">
 			Runs whisper.cpp on your NVIDIA GPU while LearnHarness is open. Audio never leaves this machine. Hold Ctrl+Space to talk, or press Ctrl+D to start and stop.

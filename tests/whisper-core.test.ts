@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
 	DEFAULT_WHISPER_MODEL,
+	FACTORY_SETTINGS,
 	WHISPER_MAX_WAV_BYTES,
 	cleanWhisperText,
 	defaultDictationEngine,
@@ -71,11 +72,12 @@ test("the dictation section keeps each valid field independently", () => {
 	assert.deepEqual(sanitizeUserSettings({ version: 1, dictation: "bad" })?.dictation, {});
 });
 
-test("effective dictation: factory model, engine left to the platform when unset", () => {
-	assert.deepEqual(resolveSettings(null).dictation, { language: "en", whisperModel: DEFAULT_WHISPER_MODEL });
+test("effective dictation: the factory record, with saved fields on top", () => {
+	assert.deepEqual(resolveSettings(null).dictation, FACTORY_SETTINGS.dictation);
+	assert.equal(FACTORY_SETTINGS.dictation.whisperModel, DEFAULT_WHISPER_MODEL);
 	assert.deepEqual(
 		resolveSettings({ version: 1, dictation: { engine: "deepgram", whisperModel: "base" } }).dictation,
-		{ language: "en", whisperModel: "base", engine: "deepgram" },
+		{ ...FACTORY_SETTINGS.dictation, whisperModel: "base", engine: "deepgram" },
 	);
 });
 
@@ -83,7 +85,7 @@ test("the dictation body parser validates every field", () => {
 	assert.deepEqual(parseDictationSettingsBody({ language: "fr", engine: "whisper-local", whisperModel: "base" }),
 		{ ok: true, settings: { language: "fr", engine: "whisper-local", whisperModel: "base" } });
 	assert.deepEqual(parseDictationSettingsBody({}), { ok: true, settings: {} });
-	assert.equal(parseDictationSettingsBody({ engine: "openai" }).ok, false);
+	assert.equal(parseDictationSettingsBody({ engine: "nope" }).ok, false);
 	assert.equal(parseDictationSettingsBody({ whisperModel: "tiny" }).ok, false);
 	assert.equal(parseDictationSettingsBody({ language: "xx" }).ok, false);
 });

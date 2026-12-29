@@ -172,17 +172,17 @@ export function SearxngPanel({
 						</p>
 					)}
 					{status?.pullError && !status.pull && (
-						<p role="alert" className="px-1 text-xs text-red-400" data-testid="searxng-pull-error">
+						<p role="alert" className="px-1 text-xs text-error" data-testid="searxng-pull-error">
 							{status.pullError}
 						</p>
 					)}
 					{actionError && (
-						<p role="alert" className="px-1 text-xs text-red-400">
+						<p role="alert" className="px-1 text-xs text-error">
 							{actionError}
 						</p>
 					)}
 					{test && (
-						<p role="status" className={test.ok ? "px-1 text-xs text-muted-foreground" : "px-1 text-xs text-red-400"} data-testid="searxng-test-result">
+						<p role="status" className={test.ok ? "px-1 text-xs text-muted-foreground" : "px-1 text-xs text-error"} data-testid="searxng-test-result">
 							{test.ok
 								? `✓ ${test.count} result${test.count === 1 ? "" : "s"}${test.sample?.[0] ? ` — first: ${test.sample[0].title}` : ""}`
 								: `Test failed: ${test.error}`}

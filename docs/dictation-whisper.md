@@ -3,13 +3,14 @@
 On Windows, LearnHarness can transcribe dictation with
 [whisper.cpp](https://github.com/ggml-org/whisper.cpp) running on your own
 NVIDIA GPU. No API key is needed, and audio does not leave the machine running
-the LearnHarness server. Deepgram remains available as the other engine.
+the LearnHarness server. The other engines (Deepgram, Parakeet, OpenAI, Groq, a custom server)
+remain available.
 
 ## User setup
 
 1. Open **Settings → Providers → Dictation**. On Windows the **Engine** is
-   **Local Whisper** unless you have saved another choice; elsewhere it is
-   **Deepgram**, and Local Whisper is shown as Windows-only.
+   **Local Whisper** unless you have saved another choice; elsewhere it says
+   it runs on Windows only.
 2. Click **Download** next to **Whisper server** (whisper.cpp, CUDA 12.4,
    about 685 MB).
 3. Pick a **Model** and click **Download** (Base about 148 MB, Small about
@@ -22,7 +23,7 @@ Hold **Ctrl+Space** to talk and release to insert the text, or press **Mod+D**
 discarded. **Esc** cancels and discards. Text is inserted once, when the run
 ends, into the same field Deepgram dictation uses.
 
-The **Language** setting is shared with Deepgram: a locale such as `en-US` is
+The **Language** setting is shared with the other engines: a locale such as `en-US` is
 sent to Whisper as `en`, and **Multilingual** becomes Whisper's auto-detect.
 
 Requirements: Windows x64 and an NVIDIA GPU with a driver that supports CUDA
