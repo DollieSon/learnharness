@@ -97,7 +97,7 @@ async function fixture(kind: "question" | "practice", initialHint?: WidthHint, {
 for (const kind of ["question", "practice"] as const) test(`${kind}: opt-in expands only with Adapt On; clamped by transcript and the measured column, uncoupled from drafts`, async () => {
 	const f = await fixture(kind, () => 800, { adaptive: false });
 	try {
-		await f.resize(1600);
+		await f.resize(940);
 		const editor = f.editor();
 		assert.ok(editor, "the opt-in uses the normal editor mount");
 		assert.equal(f.width(), null);
@@ -107,8 +107,10 @@ for (const kind of ["question", "practice"] as const) test(`${kind}: opt-in expa
 		await f.draft(); await f.draft();
 		assert.equal(f.width(), 866);
 		assert.equal(f.calls.hints, 1);
-		await f.appearance(true, 48);
-		assert.equal(f.width(), 768, "transcript cap limits only extra widening");
+		await f.appearance(true, 54);
+		assert.equal(f.width(), 864, "transcript cap limits only extra widening");
+		await f.resize(1600);
+		assert.equal(f.width(), null, "the default 90% dock (1440px) already holds the hint");
 		await f.resize(750);
 		assert.equal(f.width(), null, "fall back to the standard fluid dock when the main column is narrow");
 		await f.resize(840);

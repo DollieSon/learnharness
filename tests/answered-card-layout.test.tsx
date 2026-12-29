@@ -85,7 +85,7 @@ test("answered card: stacked until it nears the screen, then the question card's
 		const grid = card.querySelector<HTMLElement>('[data-testid="answered-main"] > .grid')!;
 		// Answer column = the question card's (incl. its 28px padding) less
 		// that padding; the question takes the rest, 1.5rem (24px) apart.
-		assert.match(grid.getAttribute("style") ?? "", /grid-template-columns:\s*minmax\(0(px)?, 1fr\) calc\(\d+px - 1\.75rem\)/);
+		assert.match(grid.getAttribute("style") ?? "", /grid-template-columns:\s*minmax\(0(px)?, 3fr\) minmax\(calc\(23rem - 1\.75rem\), 2fr\)/);
 		assert.match(grid.getAttribute("style") ?? "", /column-gap:\s*1\.5rem/);
 		const [question, answers] = [...grid.children] as HTMLElement[];
 		assert.ok(question!.textContent!.includes("thrown straight up"));

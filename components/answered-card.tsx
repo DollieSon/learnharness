@@ -15,7 +15,7 @@ import { answeredOptionLetters, answerForPresentation, parseAskInput, parseQuizI
 import { useAppearance } from "@/components/settings/appearance";
 import { questionCardLabel, questionCardStandIn } from "@/components/question-dock";
 import {
-	ANSWER_COLUMN_INSET_CSS,
+	ANSWERED_COLUMNS_CSS,
 	COLUMN_GAP_CSS,
 	layoutFontKey,
 	questionCardGeometry,
@@ -129,7 +129,7 @@ function AnsweredQuestion({ answer: savedAnswer, input, toolCallId }: AnsweredCa
 	});
 	const columns = layout?.kind === "columns" ? layout : null;
 	const columnStyle: CSSProperties | undefined = columns
-		? { gridTemplateColumns: `minmax(0, 1fr) calc(${columns.answer}px - ${ANSWER_COLUMN_INSET_CSS})`, columnGap: COLUMN_GAP_CSS }
+		? { gridTemplateColumns: ANSWERED_COLUMNS_CSS, columnGap: COLUMN_GAP_CSS }
 		: undefined;
 
 	const isQuiz = answer.kind === "quiz";

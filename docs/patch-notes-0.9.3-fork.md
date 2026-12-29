@@ -14,6 +14,7 @@ These notes compare our previous `main` (LearnHarness 0.5.0 plus our own feature
 - **Local Whisper** is now one engine in upstream's dictation picker. It's still the default on Windows. Holding Ctrl+Space to talk now works with every engine; a tap shorter than 0.3 seconds is ignored.
 - **Why beside the answer** stays always open on answered question cards, inside upstream's new card design.
 - **Graph session panel and hover card** are kept. Click a node to read the session it came from beside the graph, with the source passage marked.
+- **Chat dock width** is 90% of the chat area, and never below upstream's 46rem while there's room for it.
 - **Demos chip** is kept. Demos themselves can now open in the right panel.
 - **Local SearXNG search** is kept, and DeepSeek Search is available as another engine.
 - **Page reading** is still done locally with our hidden-text scanner. Downloads now also go through upstream's safer fetcher, which refuses private and local addresses.
@@ -21,7 +22,6 @@ These notes compare our previous `main` (LearnHarness 0.5.0 plus our own feature
 ### Replaced by upstream's version
 
 - **Chat transcript:** our newest-first staged loading is gone. Upstream has its own long-transcript improvements.
-- **Chat dock width:** our 80% width is gone; the dock uses upstream's fixed maximum.
 - **Start expanded → Why explanations** and the **Toggle all Why** shortcut (Ctrl+Y) no longer affect quiz cards, because their Why is always open. They still control the answers on recall and explain cards.
 
 ## New from upstream

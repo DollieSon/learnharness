@@ -188,6 +188,12 @@ export const ANSWER_OPTIONS_PAD = "pl-3 pr-4 pt-3";
  *  whose padding is the card's, rebuild the same geometry from them. */
 export const ANSWER_COLUMN_INSET_CSS = "1.75rem";
 export const COLUMN_GAP_CSS = "1.5rem";
+/** Two columns split 60/40, question to answers (fork owner). The solver
+ *  still decides WHEN columns are used and how wide the card must be; the
+ *  answers never go below its 23rem column floor. */
+export const QUESTION_COLUMNS_CSS = "minmax(0, 3fr) minmax(23rem, 2fr)";
+/** The same split for answered cards, whose padding is the card's own. */
+export const ANSWERED_COLUMNS_CSS = `minmax(0, 3fr) minmax(calc(23rem - ${ANSWER_COLUMN_INSET_CSS}), 2fr)`;
 
 /** The root font size (px) the rem-based geometry below scales with. */
 export function rootRem(doc: Document | undefined = typeof document === "undefined" ? undefined : document): number {
@@ -196,7 +202,7 @@ export function rootRem(doc: Document | undefined = typeof document === "undefin
 }
 
 /** The question card's geometry at a root font size (px): the dock
- *  container's width (46rem), its horizontal chrome (dock padding + the
+ *  container's minimum default width (46rem), its horizontal chrome (dock padding + the
  *  shell's 1px borders), the card's default inner width (the container less
  *  that) and the column floor (owner: half the default card, 23rem). */
 export function questionCardGeometry(rem = 16, dockPadding = 2 * rem) {
@@ -204,12 +210,23 @@ export function questionCardGeometry(rem = 16, dockPadding = 2 * rem) {
 	return { container: 46 * rem, chrome, base: 46 * rem - chrome, floor: 23 * rem };
 }
 
+/** The dock's default width as a fraction of the bottom block. */
+const DOCK_FRACTION = 0.9;
+
+/** The dock container's default max width (px): 90% of the bottom block, at
+ *  least 46rem. Mirrors chat.tsx's DOCK class. The solver's `base` stays at
+ *  46rem so pending and answered cards still agree; a layout narrower than
+ *  the dock simply fills it. */
+export function dockBaseWidth(blockWidth: number, rem: number): number {
+	return Math.max(46 * rem, blockWidth * DOCK_FRACTION);
+}
+
 /** Cap adaptive widening by the selected transcript width and by the
  *  bottom block less 1rem. These limits never shrink the base dock: when
  *  the block is narrow, the base already fills it. */
 export function dockContainerMax(blockWidth: number, rem: number, transcriptMaxWidth: number | null): number {
 	const cap = transcriptMaxWidth === null ? Infinity : transcriptMaxWidth * rem;
-	return Math.max(Math.min(46 * rem, blockWidth), Math.min(cap, blockWidth - rem));
+	return Math.max(Math.min(dockBaseWidth(blockWidth, rem), blockWidth), Math.min(cap, blockWidth - rem));
 }
 
 /** Everything a solved layout's measurements depend on besides content and

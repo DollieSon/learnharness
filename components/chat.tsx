@@ -48,7 +48,7 @@ import { clearOpeningPrompt, readOpeningPromptEntry, stashOpeningPrompt, updateO
 import { forwardDockWheel, useDockHeight } from "@/components/dock-height";
 import { createDockMorph, createDockWidthMorph } from "@/components/dock-morph";
 import { useAppearance } from "@/components/settings/appearance";
-import { dockContainerMax, layoutFontKey, questionCardGeometry, rootRem, type QuestionLayout } from "@/components/question-layout";
+import { dockBaseWidth, dockContainerMax, layoutFontKey, questionCardGeometry, rootRem, type QuestionLayout } from "@/components/question-layout";
 import { QueuedSteersBody, type QueuedSteerLine } from "@/components/queued-steers";
 import { DictationBar, finishDictation, joinDictation, useDictation, type Dictation } from "@/components/dictation";
 import { TopBarRecordingSign } from "@/components/recording-sign";
@@ -162,17 +162,16 @@ import { toggleAllDisclosures } from "@/components/disclosure-store";
 /**
  * Width tokens (wave-5 reskin, owner decision): the teaching PROSE spans the
  * full session width with a thin px-6 margin; the composer/question DOCK is
- * deliberately narrower (~46rem centered) per the reference. Same ELEMENT,
- * same place — width polish only.
+ * centered at 90% of the band, never below 46rem (fork owner: the 46rem cap
+ * left long thinking narrow and tall). Same ELEMENT, same place.
  *
  * Transcript width (Appearance, session-appearance-layout): an optional cap
  * on the whole transcript, centered (globals.css .lh-transcript-column).
  * Full (unset) is exactly the full-bleed column above.
  */
 const COLUMN = "lh-transcript-column mx-auto w-full";
-const DOCK = "lh-chat-dock mx-auto w-full max-w-[46rem] px-4";
-// The DOCK container's fixed width (46rem, questionCardGeometry at the
-// root font size — with its horizontal chrome, px-4 + the shell's 1px
+const DOCK = "lh-chat-dock mx-auto w-full max-w-[max(46rem,90%)] px-4";
+// The DOCK container's default width (dockBaseWidth mirrors it in px; with its horizontal chrome, px-4 + the shell's 1px
 // borders: an adapted card's content width plus that chrome is the
 // container's max width) and the plan marginalia's
 // geometry (owner, plan-placement round): the bare diagram sits in the
@@ -2402,8 +2401,11 @@ export function Chat({
 						    keeps at-rest transcript content scrolling fully clear of
 						    the overlay — the flow-space replacement for the old
 						    sticky dock. Zero only pre-measurement (the first layout
-						    effect reports before paint). */}
-						<div aria-hidden data-testid="dock-spacer" style={{ height: dockReserve }} />
+						    effect reports before paint).
+						    Never a scroll anchor: under a tall question it can be all
+						    that is in view, and the browser would then scroll by the
+						    whole answered card inserted above it, leaving a blank page. */}
+						<div aria-hidden data-testid="dock-spacer" style={{ height: dockReserve, overflowAnchor: "none" }} />
 				</ConversationContent>
 				{/* The dock: an overlay sibling of the scroller (the
 				    use-stick-to-bottom pattern). The scroll-down button lives
@@ -3088,7 +3090,7 @@ export function DockOverlay({
 	const containerMax = dockContainerMax(blockW, rem, appearance.transcriptMaxWidth);
 	const fontKey = layoutFontKey(appearance);
 	const geometry = questionCardGeometry(rem, dockPadding);
-	const DOCK_W = geometry.container;
+	const DOCK_W = dockBaseWidth(blockW, rem);
 	const layoutRequest = useMemo(
 		() => (adaptive && blockW > 0
 			? { available: Math.max(containerMax - geometry.chrome, 0), base: geometry.base, floor: geometry.floor, key: fontKey }
@@ -3325,8 +3327,15 @@ export function DockOverlay({
 	});
 	// The width morph (adaptive question layout): AFTER the height morph has
 	// measured its natural target at the final width; same duration/easing.
+	const morphBlockW = useRef(blockW);
 	useIsoLayoutEffect(() => {
 		const el = dockRef.current;
+		// The default width follows the block: a resize tracks it directly,
+		// only a layout change at an unchanged block width animates.
+		if (morphBlockW.current !== blockW) {
+			morphBlockW.current = blockW;
+			widthMorphRef.current?.dispose();
+		}
 		if (el) widthMorphRef.current?.layout(el, adaptedW ?? DOCK_W, measureBlock);
 	});
 

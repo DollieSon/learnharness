@@ -60,6 +60,7 @@ import {
 	ANSWER_OPTIONS_PAD,
 	CONFIDENCE_ROW_PAD,
 	QUESTION_COLUMN_PAD,
+	QUESTION_COLUMNS_CSS,
 	STACKED_AREA_PAD,
 	cloneWithImageSizes,
 	type QuestionLayout,
@@ -1020,15 +1021,14 @@ function QuestionDockForm({
 			    options + confidence right, "Your thinking" full width below. The
 			    row caps at --dock-max-h; each column scrolls on its own. No
 			    divider: a shorter answer column centers its content vertically.
-			    The question track is the flexible one, so while the dock's width
-			    morphs the answer column is never clipped. */}
+			    Both tracks flex 60/40 with the dock's width. */}
 			<div
 				data-dock-height-region={columns ? "" : undefined}
 				data-dock-scroll-area={columns ? undefined : ""}
 				data-session-find-root=""
 				data-testid={columns ? "question-columns" : undefined}
 				className={columns ? "grid" : cn("max-h-[var(--dock-max-h,55dvh)] overflow-y-auto", STACKED_AREA_PAD)}
-				style={columns ? { gridTemplateColumns: `minmax(0, 1fr) ${columns.answer}px` } : undefined}
+				style={columns ? { gridTemplateColumns: QUESTION_COLUMNS_CSS } : undefined}
 			>
 				<div
 					data-dock-scroll-area={columns ? "" : undefined}

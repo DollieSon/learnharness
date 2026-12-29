@@ -10,6 +10,7 @@ import {
 	QUESTION_COLUMN_PAD,
 	STACKED_AREA_PAD,
 	createQuestionProbe,
+	dockBaseWidth,
 	dockContainerMax,
 	layoutFontKey,
 	questionCardGeometry,
@@ -358,7 +359,10 @@ test("geometry follows the root font size; text-metric styles are part of the la
 	// Full: px-6 vs px-4 is 0.5rem per side — 1rem in all, at any root size.
 	assert.equal(dockContainerMax(1330, 16, null), 1314);
 	assert.equal(dockContainerMax(1330, 20, null), 1310);
-	assert.equal(dockContainerMax(1330, 20, 46), 920, "a set width caps in rem");
+	assert.equal(dockContainerMax(1330, 20, 60), 1200, "a set width caps in rem");
+	assert.equal(dockContainerMax(1330, 20, 46), 1197, "but never below the default 90% dock");
+	assert.equal(dockBaseWidth(1600, 16), 1440, "90% of the block");
+	assert.equal(dockBaseWidth(800, 16), 736, "at least 46rem");
 	const compactOuter = dockContainerMax(330, 16, null);
 	assert.equal(compactOuter, 330, "the narrow base dock already fills the block");
 	assert.equal(compactOuter - questionCardGeometry(16, 56).chrome, 272, "the solver sees the opening between the compact shell borders");
