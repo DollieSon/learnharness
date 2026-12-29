@@ -27,6 +27,8 @@
 
 ## History
 
+- [Patch notes: 0.9.3 (fork)](patch-notes-0.9.3-fork.md) — what changed when upstream 0.6.0–0.9.3 was merged into our fork.
+
 [Archived design documents](archive/README.md) preserve earlier plans and decisions. They are not current specifications or instructions for development.
 
 ## About these docs
