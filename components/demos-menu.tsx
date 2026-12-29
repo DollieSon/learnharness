@@ -1,15 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { PenToolIcon, PlayIcon } from "lucide-react";
 import { listSessionArtifacts, messageAnchorId, type LhViewMessage, type SessionArtifactEntry } from "@/src/core";
 import { MenuShell } from "@/components/menu-shell";
 import { Hint } from "@/components/ui/hint";
 import { blurAfterPointerClick } from "@/components/focus-hygiene";
-import { scrollSessionTarget, type SessionScrollContext } from "@/components/session-navigation";
+import { useOptionalInteractionLayers } from "@/components/interaction-layers";
+import { jumpToSessionTarget, type SessionScrollContext } from "@/components/session-navigation";
 
 const MENU_TESTID = "demos-menu";
-const FLASH_MS = 2_000; // the graph-link arrival flash (session-navigation.tsx)
 
 /**
  * THE DEMOS CHIP (owner, 2026-11-11): the session's delivered demos and
@@ -17,70 +17,42 @@ const FLASH_MS = 2_000; // the graph-link arrival flash (session-navigation.tsx)
  * chip, in its pill grammar; renders nothing until the first finished demo
  * or figure lands. Picking a row closes the menu, scrolls the transcript so
  * that card sits near the top, and flashes it — the same arrival as a graph
- * link (scrollSessionTarget + lh-source-highlight), without touching the
- * URL hash.
- *
- * Dismissal: outside pointerdown (the portaled menu counts as inside) and
- * Esc, claimed at the DOCUMENT level so the window-level abort chain never
- * also fires (the one-Esc law — usePopoverDismiss's discipline).
+ * link (jumpToSessionTarget), without touching the URL hash.
  */
 export function DemosMenu({
 	messages,
 	scopeRef,
 	scrollContextRef,
-	onBeforeJump,
 }: {
 	messages: readonly LhViewMessage[];
 	scopeRef: RefObject<HTMLElement | null>;
 	scrollContextRef: RefObject<SessionScrollContext | null>;
-	/** Mounts any card the transcript has not reached yet. */
-	onBeforeJump?: () => void;
 }) {
 	const entries = useMemo(() => listSessionArtifacts(messages), [messages]);
 	const [open, setOpen] = useState(false);
 	const triggerRef = useRef<HTMLButtonElement>(null);
-	const flash = useRef<{ target: HTMLElement; timer: number } | null>(null);
+	const interactions = useOptionalInteractionLayers();
 
-	const clearFlash = useCallback(() => {
-		if (!flash.current) return;
-		window.clearTimeout(flash.current.timer);
-		flash.current.target.classList.remove("lh-source-highlight");
-		flash.current = null;
-	}, []);
-	useEffect(() => clearFlash, [clearFlash]);
-
+	// Outside press: only while this menu is the top layer (the shared
+	// popup rule); Esc is claimed by MenuShell's own layer.
 	useEffect(() => {
 		if (!open) return;
 		const onPointerDown = (event: PointerEvent) => {
+			const popup = interactions?.getTopLayer();
+			if (popup && popup.anchorRef?.current !== triggerRef.current) return;
 			const target = event.target;
 			if (target instanceof Element && target.closest(`[data-testid="${MENU_TESTID}"]`)) return;
 			if (!triggerRef.current?.contains(target as Node)) setOpen(false);
 		};
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key !== "Escape") return;
-			event.preventDefault();
-			event.stopPropagation();
-			setOpen(false);
-			triggerRef.current?.focus();
-		};
 		document.addEventListener("pointerdown", onPointerDown);
-		document.addEventListener("keydown", onKeyDown);
-		return () => {
-			document.removeEventListener("pointerdown", onPointerDown);
-			document.removeEventListener("keydown", onKeyDown);
-		};
-	}, [open]);
+		return () => document.removeEventListener("pointerdown", onPointerDown);
+	}, [open, interactions]);
 
 	const jumpTo = (entry: SessionArtifactEntry) => {
 		setOpen(false);
-		onBeforeJump?.();
 		const scope = scopeRef.current;
 		const target = document.getElementById(messageAnchorId(entry.messageId));
-		if (!scope || !target || !scope.contains(target)) return;
-		scrollSessionTarget(target, scope, scrollContextRef.current);
-		clearFlash();
-		target.classList.add("lh-source-highlight");
-		flash.current = { target, timer: window.setTimeout(clearFlash, FLASH_MS) };
+		if (scope && target) jumpToSessionTarget(target, scope, scrollContextRef.current);
 	};
 
 	if (entries.length === 0) return null;
@@ -109,6 +81,7 @@ export function DemosMenu({
 					testid={MENU_TESTID}
 					preferredSide="down"
 					align="right"
+					onClose={(reason) => { setOpen(false); if (reason === "escape") triggerRef.current?.focus(); return "closed"; }}
 					menuClass="flex w-80 max-w-[calc(100vw-1rem)] flex-col rounded-xl border border-border bg-card p-1 text-sm shadow-xl"
 				>
 					<div role="menu" aria-label="Demos and figures in this session" className="flex flex-col">

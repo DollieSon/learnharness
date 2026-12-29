@@ -8,28 +8,27 @@ import assert from "node:assert/strict";
 import { after, afterEach, describe, it } from "node:test";
 import {
 	assertPublicUrl,
-	guardedFetch,
 	isPublicAddress,
 	urlGuardDeps,
 	UrlBlockedError,
 } from "../src/agent/tools/url-guard.ts";
+import { safeFetchOverride } from "../src/agent/tools/safe-fetch.ts";
 import { hidingSelectors, scanStaticHtml, stripInvisible, styleHides } from "../src/agent/tools/hidden-content.ts";
 import { createWebTools, readPage } from "../src/agent/tools/web.ts";
 import { headlessOverride, type HeadlessApi, type RenderUrlOptions } from "../src/agent/subagents/headless.ts";
 
 const PUBLIC = "93.184.215.14";
 const realLookup = urlGuardDeps.lookup;
-const realFetch = globalThis.fetch;
 /** host → address; anything unlisted resolves public. */
 let dns: Record<string, string> = {};
 urlGuardDeps.lookup = async (host) => [{ address: dns[host] ?? PUBLIC, family: (dns[host] ?? PUBLIC).includes(":") ? 6 : 4 }];
 after(() => {
 	urlGuardDeps.lookup = realLookup;
-	globalThis.fetch = realFetch;
+	safeFetchOverride.current = undefined;
 });
 afterEach(() => {
 	dns = {};
-	globalThis.fetch = realFetch;
+	safeFetchOverride.current = undefined;
 	headlessOverride.current = undefined;
 });
 
@@ -44,13 +43,12 @@ function articleHtml(extraBody = "", extraHead = ""): string {
 
 function stubFetch(routes: Record<string, () => Response>): string[] {
 	const seen: string[] = [];
-	globalThis.fetch = (async (input: string | URL | Request) => {
-		const url = String(input);
+	safeFetchOverride.current = async (url) => {
 		seen.push(url);
 		const route = routes[url];
 		if (!route) throw new Error(`unexpected fetch ${url}`);
 		return route();
-	}) as typeof fetch;
+	};
 	return seen;
 }
 
@@ -102,27 +100,6 @@ describe("assertPublicUrl", () => {
 	it("refuses a public-looking name that resolves to a private address", async () => {
 		dns = { "intranet.example.org": "10.0.0.5" };
 		await assert.rejects(assertPublicUrl("https://intranet.example.org/"), /private or local address \(10\.0\.0\.5\)/);
-	});
-});
-
-describe("guardedFetch", () => {
-	it("follows a public redirect and re-checks the hop", async () => {
-		const seen = stubFetch({
-			"https://a.example.org/": () => new Response(null, { status: 301, headers: { location: "https://b.example.org/final" } }),
-			"https://b.example.org/final": () => new Response("ok"),
-		});
-		const { response, finalUrl } = await guardedFetch("https://a.example.org/");
-		assert.equal(await response.text(), "ok");
-		assert.equal(finalUrl, "https://b.example.org/final");
-		assert.deepEqual(seen, ["https://a.example.org/", "https://b.example.org/final"]);
-	});
-	it("refuses a redirect into the local network", async () => {
-		stubFetch({ "https://a.example.org/": () => new Response(null, { status: 302, headers: { location: "http://127.0.0.1:3000/api/chats" } }) });
-		await assert.rejects(guardedFetch("https://a.example.org/"), UrlBlockedError);
-	});
-	it("caps redirect chains", async () => {
-		stubFetch({ "https://loop.example.org/": () => new Response(null, { status: 302, headers: { location: "https://loop.example.org/" } }) });
-		await assert.rejects(guardedFetch("https://loop.example.org/"), /too many redirects/);
 	});
 });
 

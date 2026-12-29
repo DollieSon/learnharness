@@ -6,15 +6,7 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
 import { createWebTools } from "../src/agent/tools/web.ts";
-import { urlGuardDeps } from "../src/agent/tools/url-guard.ts";
-
-// No network includes DNS: the URL guard resolves every host — answer with
-// a public address so the stubbed fetch is what gets exercised.
-const realLookup = urlGuardDeps.lookup;
-urlGuardDeps.lookup = async () => [{ address: "93.184.215.14", family: 4 }];
-after(() => {
-	urlGuardDeps.lookup = realLookup;
-});
+import { safeFetchOverride } from "../src/agent/tools/safe-fetch.ts";
 import { jobTools } from "../src/agent/tools/jobs.ts";
 import { runResearcherAgent } from "../src/agent/subagents/researcher.ts";
 import { createFauxCore, fauxAssistantMessage, fauxText, fauxToolCall, type FauxResponseStep } from "@earendil-works/pi-ai";
@@ -37,7 +29,7 @@ describe("web_search on the injected port (web.ts)", () => {
 		assert.ok(web_search, "web_search is still exposed without a provider");
 		const out = await web_search!.execute!("c1", { query: "anything" });
 		const missing = "web_search is not available: no search engine is configured. " +
-			"Enable local SearXNG or set a Tavily, Brave, Exa, Firecrawl, or Ollama search API key in settings. Report in your brief that web search is unavailable.";
+			"Enable local SearXNG or set a search API key for Tavily, Brave, Exa, Firecrawl, Ollama, or DeepSeek Search in settings. Report in your brief that web search is unavailable.";
 		assert.equal(out.details, missing);
 		assert.deepEqual(out.content, [{ type: "text", text: missing }]);
 		assert.notEqual(out.isError, true, "missing keys remain ordinary recoverable text, not a native error");
@@ -96,8 +88,7 @@ describe("web_search on the injected port (web.ts)", () => {
 		// so the happy path runs hermetically: a VALID url must REACH the
 		// fetch stage.
 		const { web_fetch } = createWebTools(() => null);
-		const realFetch = globalThis.fetch;
-		globalThis.fetch = (async () =>
+		safeFetchOverride.current = (async () =>
 			new Response("A plain text page with enough content to matter for the test.", {
 				headers: { "content-type": "text/plain" },
 			})) as typeof fetch;
@@ -112,7 +103,7 @@ describe("web_search on the injected port (web.ts)", () => {
 			const ftp = await web_fetch!.execute!("c-ftp", { url: "ftp://example.com/file" });
 			assert.match(String(ftp.details), /invalid URL/, "non-http(s) schemes still rejected");
 		} finally {
-			globalThis.fetch = realFetch;
+			safeFetchOverride.current = undefined;
 		}
 	});
 });
@@ -172,9 +163,8 @@ describe("keyless researcher loop", () => {
 			});
 			const faux = createFauxCore({});
 			faux.setResponses(steps);
-			const realFetch = globalThis.fetch;
 			const fetched: string[] = [];
-			globalThis.fetch = (async (input) => {
+			safeFetchOverride.current = (async (input) => {
 				fetched.push(String(input));
 				assert.equal(String(input), url, "only the supplied URL is fetched");
 				return new Response("Synthetic verified source content", { headers: { "content-type": "text/plain" } });
@@ -186,7 +176,7 @@ describe("keyless researcher loop", () => {
 				}), brief);
 				assert.deepEqual(fetched, [url]);
 			} finally {
-				globalThis.fetch = realFetch;
+				safeFetchOverride.current = undefined;
 			}
 		});
 	}

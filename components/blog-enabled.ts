@@ -5,7 +5,7 @@ import { onSettingsSaved } from "@/components/settings-signal";
 
 /**
  * Is the blog tool on? (blog review plan M4, owner 2026-11-06): with
- * `Tool · blog` off, the blog entry points (home Blog mode, sidebar New
+ * `Tool: blog` off, the blog entry points (home Blog mode, sidebar New
  * blog review button and Blog filter) are hidden. Absent key = on (the
  * toggle discipline). Starts true so nothing flickers away on load; a
  * failed read keeps the default.

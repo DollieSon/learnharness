@@ -8,6 +8,7 @@ import { NATIVE_SUBSCRIPTIONS } from "../core/contracts/subscriptions.ts";
 import path from "node:path";
 import { PATHS, type ModelRole } from "../../config.ts";
 import type { Api, AssistantMessage, Model, SimpleStreamOptions, StreamFunction, ToolResultMessage } from "@earendil-works/pi-ai";
+import { savedWorkAvailable } from "./saved-work-consumption.ts";
 
 type CaptureModel = Pick<Model<Api>, "provider" | "id" | "api">;
 interface Timing {
@@ -38,7 +39,7 @@ interface CaptureRecord {
 }
 
 /** Test seam; production always follows the configured app data root. */
-export const backgroundCaptureDir = { current: path.join(PATHS.debug, "background-captures") };
+export const backgroundCaptureDir = { current: path.join(/* turbopackIgnore: true */ PATHS.debug, "background-captures") };
 
 export function backgroundCaptureEnabled(role: ModelRole): boolean {
 	const selected = process.env.LH_BACKGROUND_CAPTURE?.split(",").map((value) => value.trim());
@@ -70,7 +71,7 @@ function describeError(value: unknown, depth = 0): unknown {
 export function createBackgroundCapture(input: { role: ModelRole; runId: string; sourceId?: string }) {
 	if (!backgroundCaptureEnabled(input.role)) return undefined;
 	const safe = (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, "_");
-	const file = path.join(backgroundCaptureDir.current, `${safe(input.role)}-${safe(input.runId)}.json`);
+	const file = path.join(/* turbopackIgnore: true */ backgroundCaptureDir.current, `${safe(input.role)}-${safe(input.runId)}.json`);
 	const temporary = `${file}.tmp`;
 	const record: CaptureRecord = {
 		version: 1, ...input, startedAt: Date.now(), timings: [],
@@ -154,22 +155,25 @@ export function capturePreparedBackgroundPayload(payload: unknown, model: Captur
 
 /** Shared by the native Agent runner and the hand-written PDF/visual loops.
  * Caller callbacks retain their awaited replacement/exception semantics. */
-export function backgroundCaptureStream(streamFn: StreamFunction, capture: BackgroundCapture | undefined): StreamFunction<Api, SimpleStreamOptions> {
+export function backgroundCaptureStream(streamFn: StreamFunction, capture: BackgroundCapture | undefined, assertCurrent?: () => void): StreamFunction<Api, SimpleStreamOptions> {
 	if (!capture) return streamFn;
 	return (model, context, options) => {
 		capture.begin(model, context, options?.reasoning);
-		return activeCapture.run(capture, () => streamFn(model, context, {
+		const active = assertCurrent ? { ...capture, payload(...args: Parameters<BackgroundCapture["payload"]>) {
+			if (savedWorkAvailable(assertCurrent)) capture.payload(...args);
+		} } : capture;
+		return activeCapture.run(active, () => streamFn(model, context, {
 			...options,
 			onPayload: async (raw, nativeModel) => {
 				const replacement = await options?.onPayload?.(raw, nativeModel);
 				// App subscription adapters still rewrite this payload. They call
 				// the final prepared-body observer themselves; until then retain
 				// the honestly labeled context (also on pre-dispatch failures).
-				if (!preparedPayloadProviders.has(model.provider)) capture.payload(replacement === undefined ? raw : replacement, nativeModel);
+				if (!preparedPayloadProviders.has(model.provider)) active.payload(replacement === undefined ? raw : replacement, nativeModel);
 				return replacement;
 			},
 			onResponse: async (response, nativeModel) => {
-				capture.headers(response.status);
+				if (savedWorkAvailable(assertCurrent)) capture.headers(response.status);
 				await options?.onResponse?.(response, nativeModel);
 			},
 		}));

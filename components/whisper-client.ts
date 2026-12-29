@@ -7,7 +7,6 @@
  */
 import {
 	WHISPER_NOT_READY_CODE,
-	type DictationEngine,
 	type DictationLanguage,
 	type WhisperDownloadTarget,
 	type WhisperStatus,
@@ -60,16 +59,3 @@ export async function transcribeWav(wav: Uint8Array, language: DictationLanguage
 	if (body.code === WHISPER_NOT_READY_CODE) throw new WhisperNotReadyError(WHISPER_NOT_READY_PREFIX + message);
 	throw new Error(message);
 }
-
-/** The server platform's default engine — fixed for the server's lifetime, so cached. */
-let defaultEngine: Promise<DictationEngine> | null = null;
-export function serverDefaultEngine(): Promise<DictationEngine> {
-	defaultEngine ??= fetchWhisperStatus().then((status) => status.defaultEngine).catch((error: unknown) => {
-		defaultEngine = null; // retry next time
-		throw error;
-	});
-	return defaultEngine;
-}
-
-/** Test seam. */
-export function resetServerDefaultEngine(): void { defaultEngine = null; }

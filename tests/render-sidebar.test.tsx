@@ -16,6 +16,7 @@ import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SessionRow, timeAgo } from "../components/sidebar.tsx";
 import type { ChatListItem } from "../src/core/index.ts";
+import type { CatalogSessionKind } from "../components/session-kind-catalog.ts";
 
 function item(overrides: Partial<ChatListItem>): ChatListItem {
 	return {
@@ -44,6 +45,18 @@ describe("SessionRow", () => {
 		assert.ok(!html.includes("phase-strip"), "strip removed by design (too busy)");
 		assert.ok(!html.includes("bg-phase-"), "phase fills are retired app-wide");
 		assert.ok(!html.includes("border-phase-"), "phase rings are retired app-wide");
+	});
+
+	it("compact rows use monospace, hide metadata and preserve the practice icon and spinner", () => {
+		const chat = item({ kind: "practice", pendingQuestion: true, busy: true });
+		const html = renderToStaticMarkup(<SessionRow chat={chat} active={false} compact onOpen={() => {}} />);
+		assert.match(html, /\bh-8\b/);
+		assert.match(html, /\bfont-ui\b[^>]*>Test session/);
+		assert.match(html, /hover:bg-accent/);
+		assert.doesNotMatch(html, /transition-colors|duration-\d/);
+		assert.doesNotMatch(html, /Waiting for input|2026-01-02|session-dot/);
+		assert.match(html, /braille-spinner/);
+		assert.match(html, /aria-label="Practice session"/);
 	});
 
 	it("idle session: NO indicator — absence is the state", () => {
@@ -164,4 +177,13 @@ describe("SessionRow practice badge (practice sessions, 2026-10-04)", () => {
 		const html = render(item({ kind: "practice", pendingProblem: true }));
 		assert.match(html, /Problem waiting ·/);
 	});
+});
+
+it("a plugin practice session still shows its kind icon and practice status", () => {
+	const kind: CatalogSessionKind = { id: "lh:drill", label: "Drill", record: "graph", shape: "practice", icon: "<svg data-kind-icon/>", pluginId: "lh", pluginName: "LH" };
+	const html = renderToStaticMarkup(<SessionRow chat={item({ kind: "lh:drill", pendingProblem: true })} kind={kind} active={false} onOpen={() => {}} />);
+	assert.match(html, /Drill session/);
+	assert.match(html, /data-kind-icon/);
+	assert.match(html, /Problem waiting/);
+	assert.doesNotMatch(html, /session-kind-badge|lucide-dumbbell/);
 });

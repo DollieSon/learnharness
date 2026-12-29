@@ -1,6 +1,7 @@
 import { Type } from "typebox";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { serverExecute } from "../tool-execute.ts";
+import { safeFetch } from "./safe-fetch.ts";
 // The search-hit shape lives in the core port since the search wave
 // (2026-09-20); this alias keeps callers churn-free.
 import type { SearchHit as WebSearchResult, SearchProvider } from "../../core/search.ts";
@@ -9,7 +10,7 @@ import { Readability } from "@mozilla/readability";
 import { parseHTML } from "linkedom";
 import TurndownService from "turndown";
 import { getHeadless } from "../subagents/headless.ts";
-import { assertPublicUrl, guardedFetch, UrlBlockedError } from "./url-guard.ts";
+import { assertNotLocalUrl, assertPublicUrl, UrlBlockedError } from "./url-guard.ts";
 import {
 	mergeFindings,
 	RENDERED_SCAN_SCRIPT,
@@ -26,14 +27,14 @@ import {
  *   web_fetch(url)            → readable markdown text     (readPage below)
  *
  * PAGE READING IS LOCAL (blog review plan, M1, owner 2026-11-06): the Jina
- * Reader fallback is gone. `readPage` downloads the page through the URL
- * guard (public http(s) only, every redirect re-checked), strips hidden
+ * Reader fallback is gone. `readPage` downloads the page through safeFetch
+ * (public addresses only, checked on every connection), strips hidden
  * content (the rule-based scanner — hidden text is the prompt-injection
  * carrier), and extracts the article with Readability. When that yields
  * nothing (a JavaScript-rendered page) — or ALWAYS, for blog lessons — the
  * page is rendered in the app's sandboxed local browser, whose computed
  * styles expose text hidden by external CSS; every browser sub-request
- * passes the same guard.
+ * passes the URL guard (url-guard.ts).
  *
  * SEARCH REWIRING (search port wave, 2026-09-20): the Google CSE backend is
  * retired — web_search now runs on the injected search port (core/search.ts).
@@ -109,6 +110,8 @@ export interface ReadPageOptions {
 	/** "fallback" (default): render only when the plain download yields no
 	 *  article. "always": render every HTML page (blog lessons). */
 	render?: "fallback" | "always";
+	/** Throws once the owning session may no longer do work. */
+	assertCurrent?: () => void;
 }
 
 /** Browser sub-request filter: public http(s) only, one DNS check per host. */
@@ -169,10 +172,13 @@ async function renderAndExtract(
 }
 
 /** Read one web page locally and safely — see the module doc. Throws
- *  UrlBlockedError (guard), PdfUrlError (a PDF), or Error (HTTP failure,
+ *  PdfUrlError (a PDF) or Error (private address, HTTP failure,
  *  unsupported type, nothing readable). */
 export async function readPage(url: string, opts: ReadPageOptions = {}): Promise<PageRead> {
-	const { response: resp, finalUrl } = await guardedFetch(url, {
+	const { assertCurrent } = opts;
+	assertCurrent?.();
+	assertNotLocalUrl(url);
+	const resp = await safeFetch(url, {
 		headers: {
 			"User-Agent": USER_AGENT,
 			Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
@@ -181,6 +187,7 @@ export async function readPage(url: string, opts: ReadPageOptions = {}): Promise
 		signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
 	});
 	if (!resp.ok) throw new Error(`HTTP ${resp.status} ${resp.statusText}`);
+	const finalUrl = resp.url || url;
 
 	const contentType = resp.headers.get("content-type") ?? "";
 	if (contentType.includes("application/pdf")) throw new PdfUrlError(finalUrl);
@@ -223,6 +230,7 @@ export async function readPage(url: string, opts: ReadPageOptions = {}): Promise
 
 	if (fast && (opts.render ?? "fallback") === "fallback") return fast;
 
+	assertCurrent?.();
 	const rendered = await renderAndExtract(finalUrl);
 	if (rendered.ok) {
 		return { ...rendered.read, findings: mergeFindings(rendered.read.findings, scanned.findings) };
@@ -258,7 +266,7 @@ const webFetchInput = Type.Object({
 	url: Type.String({ description: "The URL to fetch" }),
 });
 
-export function createWebTools(search: () => SearchProvider | null): Record<string, AgentTool<any>> {
+export function createWebTools(search: () => SearchProvider | null, assertCurrent?: () => void): Record<string, AgentTool<any>> {
 	return {
 		web_search: {
 			name: "web_search",
@@ -266,16 +274,18 @@ export function createWebTools(search: () => SearchProvider | null): Record<stri
 			description: "Search the web. One search per call — use one call per search angle. " +
 				"Returns an array of results with title, url, and snippet.",
 			parameters: webSearchInput,
-			execute: serverExecute("web_search", webSearchInput, async ({ query, count }): Promise<WebSearchResult[] | string> => {
+			execute: serverExecute("web_search", webSearchInput, async ({ query, count }, { signal }): Promise<WebSearchResult[] | string> => {
+				assertCurrent?.();
 				const provider = search();
 				if (!provider) {
 					return (
 						"web_search is not available: no search engine is configured. " +
-						"Enable local SearXNG or set a Tavily, Brave, Exa, Firecrawl, or Ollama search API key in settings. Report in your brief that web search is unavailable."
+						"Enable local SearXNG or set a search API key for Tavily, Brave, Exa, Firecrawl, Ollama, or DeepSeek Search in settings. Report in your brief that web search is unavailable."
 					);
 				}
 				try {
-					return await provider.search(query, count ?? 5);
+					assertCurrent?.();
+					return await provider.search(query, count ?? 5, signal);
 				} catch (err) {
 					return `web_search failed: ${err instanceof Error ? err.message : String(err)}`;
 				}
@@ -303,7 +313,7 @@ export function createWebTools(search: () => SearchProvider | null): Record<stri
 					return `web_fetch failed: invalid URL "${url}"`;
 				}
 				try {
-					return formatForAgent(await readPage(url));
+					return formatForAgent(await readPage(url, { assertCurrent }));
 				} catch (err) {
 					if (err instanceof PdfUrlError) {
 						// Pointer, not dead-end (researcher PDF wave, 2026-10-07): the

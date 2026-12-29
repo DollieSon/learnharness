@@ -90,12 +90,12 @@ export const TOGGLEABLE_TOOLS = ["research", "demo", "visual", "pdf", "blog"] as
  *  "blog" switch turns off blog reading AND its fact-check. */
 const TOGGLE_OWNER: Partial<Record<string, string>> = { fact_check: "blog" };
 
-/** The keys the settings WRITE side accepts in agent.tools: the plain
- *  toggleables PLUS the quizzing-mechanics switch (`explain: true` arms
- *  free-recall quizzing and drops the MC quiz — see quizMechanics in
- *  agent/tools.ts; owner 2026-09-27). `quiz` itself stays unwritable:
- *  mechanics-managed, never individually toggleable. */
-export const WRITABLE_TOOL_KEYS = [...TOGGLEABLE_TOOLS, "explain"] as const;
+export const QUERY_SESSIONS_TOOL = "query_sessions";
+
+/** Writable agent.tools keys: the job toggles, the main-session memory
+ * switch, and the quizzing-mechanics switch (`explain: true` arms free
+ * recall). `quiz` itself stays mechanics-managed, not individually writable. */
+export const WRITABLE_TOOL_KEYS = [...TOGGLEABLE_TOOLS, "explain", QUERY_SESSIONS_TOOL] as const;
 
 /** The resolved settings → factory seam shape (Platform wires chat-handler
  *  to pass this through from the settings record; storage and defaults are
@@ -124,7 +124,7 @@ function findPending(messages: UIMessage[], names: readonly string[], authority?
 		const msg = messages[m]!;
 		for (let p = 0; p < msg.parts.length; p++) {
 			const part = msg.parts[p]!;
-			if (isToolUIPart(part) && part.state === "input-available") {
+			if (isToolUIPart(part) && !part.pluginQuestion && part.state === "input-available") {
 				const tool = part.type.slice("tool-".length);
 				if (!names.includes(tool)) continue;
 				if (typeof authority === "object") {

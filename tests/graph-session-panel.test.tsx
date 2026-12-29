@@ -19,9 +19,8 @@ after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const { chatExcerpt } = await import("../src/server/chat-excerpt.ts");
 const { stores } = await import("../src/server/stores.ts");
-const { Transcript, TranscriptBlocks } = await import("../components/transcript.tsx");
+const { TranscriptBlocks } = await import("../components/transcript.tsx");
 const { GraphSessionPanel } = await import("../components/graph-session-panel.tsx");
-const { projectView } = await import("../src/core/view.ts");
 type LhMessage = import("../src/core/native-messages.ts").LhMessage;
 
 const record = [
@@ -39,7 +38,7 @@ describe("GET excerpt", () => {
 		const excerpt = chatExcerpt(chat.id, { around: "m30" })!;
 		assert.equal(excerpt.title, "Long one");
 		assert.equal(excerpt.anchorId, "m30");
-		const html = renderToStaticMarkup(<TranscriptBlocks slices={excerpt.slices} />);
+		const html = renderToStaticMarkup(<TranscriptBlocks slices={excerpt.slices} chatId={chat.id} />);
 		assert.match(html, /id="message-m30"/);
 		assert.match(html, /Passage number 30\./);
 		assert.doesNotMatch(html, /Passage number (0|59)\./);
@@ -48,21 +47,6 @@ describe("GET excerpt", () => {
 	it("unknown chats and unsafe ids read as absent", () => {
 		assert.equal(chatExcerpt("chat_nope", { around: null }), null);
 		assert.equal(chatExcerpt("../settings", { around: null }), null);
-	});
-});
-
-describe("the session page's transcript", () => {
-	it("first renders only the newest part and says more is coming", () => {
-		const html = renderToStaticMarkup(<Transcript messages={projectView(record)} streaming={false} revealAllRef={{ current: null }} />);
-		assert.match(html, /Passage number 59\./);
-		assert.doesNotMatch(html, /Passage number 10\./);
-		assert.match(html, /Loading earlier messages/);
-	});
-
-	it("a short session renders whole at once", () => {
-		const html = renderToStaticMarkup(<Transcript messages={projectView(record.slice(0, 4))} streaming={false} revealAllRef={{ current: null }} />);
-		assert.match(html, /teach me/);
-		assert.doesNotMatch(html, /Loading earlier messages/);
 	});
 });
 

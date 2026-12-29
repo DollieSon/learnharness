@@ -148,7 +148,7 @@ function SessionExcerptView({ chatId, messageId }: { chatId: string; messageId: 
 		arrived.current = true;
 		const target = excerpt.anchorId === null ? null : document.getElementById(messageAnchorId(excerpt.anchorId));
 		if (target && scroller.contains(target)) {
-			target.classList.add("lh-source-highlight");
+			target.classList.add("lh-source-marked");
 			scrollSessionTarget(target, scroller, null);
 		} else {
 			scroller.scrollTop = scroller.scrollHeight;
@@ -209,10 +209,10 @@ function SessionExcerptView({ chatId, messageId }: { chatId: string; messageId: 
 	return (
 		<ChatActionsContext.Provider value={actions}>
 			<JobsContext.Provider value={excerpt.jobs}>
-				<div ref={scrollerRef} data-testid="graph-session-scroller" className="min-h-0 flex-1 overflow-y-auto">
-					<div className="flex flex-col gap-4 px-4 py-4">
+				<div ref={scrollerRef} data-testid="graph-session-scroller" className="relative min-h-0 flex-1 overflow-y-auto">
+					<div className="lh-transcript-flow flex flex-col px-4 py-4">
 						{excerpt.from > 0 && edge("before")}
-						<TranscriptBlocks slices={excerpt.slices} />
+						<TranscriptBlocks slices={excerpt.slices} chatId={chatId} />
 						{excerpt.to < excerpt.total && edge("after")}
 					</div>
 				</div>

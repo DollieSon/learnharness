@@ -11,12 +11,12 @@ owner's decisions are in [PLAN-BLOG-REVIEW.md](PLAN-BLOG-REVIEW.md).
 - **Blog session:** the home mode switch (Teach | Practice | Blog), the
   sidebar's **Blog review** button or `/chat/new?mode=blog`. The learner
   pastes a link; `POST /api/chats { kind: "blog", url }` creates a
-  `kind: "blog"` session titled "Blog · <site>" and the first learner
+  `kind: "blog"` session titled "Blog: <site>" and the first learner
   message is "Review this article with me: <url>". The title becomes the
   article's title when the brief arrives (unless the learner renamed it).
 - **Any lesson:** an article link pasted into a normal lesson goes to the
   `blog` tool too (prober and teacher instructions).
-- With **Tool · blog** off, both jobs leave the registries and the blog
+- With **Tool: blog** off, both jobs leave the registries and the blog
   entry points are hidden.
 
 ## The flow
@@ -86,9 +86,9 @@ graph is off; a save failure never fails the check.
 
 | Setting | Default | Effect |
 |---|---|---|
-| Tool · blog | on | Registers `blog` and `fact_check`; shows the blog entry points. |
-| Blog · share full text | off | Sends the cleaned article with the brief. |
-| Blog · AI injection check | off | Runs the isolated judge when hidden content is found (more tokens). |
+| Tool: blog | on | Registers `blog` and `fact_check`; shows the blog entry points. |
+| Blog: share full text | off | Sends the cleaned article with the brief. |
+| Blog: AI injection check | off | Runs the isolated judge when hidden content is found (more tokens). |
 
 Search for the fact-checker uses the configured engine; see
 [local search with SearXNG](searxng.md).

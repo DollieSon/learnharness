@@ -77,11 +77,11 @@ function HiddenWarning({ hidden }: { hidden: BlogHiddenReport }) {
 	return (
 		<div
 			data-testid="blog-hidden-warning"
-			className={`mt-3 rounded-lg border p-3 text-xs ${injection ? "border-red-500/40 bg-red-500/10" : "border-amber-500/40 bg-amber-500/10"}`}
+			className={`mt-3 rounded-lg border p-3 text-xs ${injection ? "border-error/40 bg-error/10" : "border-warning/40 bg-warning/10"}`}
 		>
 			{count > 0 && (
 				<div className="flex items-start gap-2">
-					{injection ? <ShieldAlertIcon className="mt-0.5 size-3.5 shrink-0 text-red-500" /> : <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0 text-amber-500" />}
+					{injection ? <ShieldAlertIcon className="mt-0.5 size-3.5 shrink-0 text-error" /> : <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0 text-warning" />}
 					<div className="min-w-0 flex-1">
 						<div className="font-medium text-foreground">
 							This page had {count} piece{count === 1 ? "" : "s"} of hidden content. It was removed before the agent read the page.
@@ -158,7 +158,7 @@ export function BlogResultCard({ jobId, output }: { jobId: string; output: unkno
 			<div className="rounded-xl border bg-card p-4 text-card-foreground" data-testid="blog-failed-card">
 				<div className="mb-1 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
 					Blog
-					<span className="rounded bg-red-500/15 px-1.5 py-0.5 text-red-500">failed</span>
+					<span className="rounded bg-error/15 px-1.5 py-0.5 text-error">failed</span>
 				</div>
 				<div className="text-sm">
 					Couldn&apos;t read <SafeLink href={url}>{hostOf(url) || "the link"}</SafeLink>: {result.error}
@@ -232,8 +232,8 @@ export function BlogResultCard({ jobId, output }: { jobId: string; output: unkno
 
 const VERDICT_STYLE: Record<FactCheckVerdictKind, { label: string; className: string }> = {
 	supported: { label: "Supported", className: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" },
-	wrong: { label: "Wrong", className: "bg-red-500/15 text-red-500" },
-	misleading: { label: "Misleading", className: "bg-amber-500/15 text-amber-600 dark:text-amber-400" },
+	wrong: { label: "Wrong", className: "bg-error/15 text-error" },
+	misleading: { label: "Misleading", className: "bg-warning/15 text-warning" },
 	unverifiable: { label: "Unverifiable", className: "bg-muted text-muted-foreground" },
 };
 
@@ -251,7 +251,7 @@ export function FactCheckCard({ output }: { output: unknown }) {
 			<div className="rounded-xl border bg-card p-4 text-card-foreground" data-testid="fact-check-failed-card">
 				<div className="mb-1 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
 					Fact-check
-					<span className="rounded bg-red-500/15 px-1.5 py-0.5 text-red-500">failed</span>
+					<span className="rounded bg-error/15 px-1.5 py-0.5 text-error">failed</span>
 				</div>
 				<div className="text-sm">{result.error}</div>
 			</div>

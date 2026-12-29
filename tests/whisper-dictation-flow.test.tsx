@@ -48,6 +48,7 @@ async function fixture() {
 		appends: [] as string[],
 		tokenCalls: 0,
 		sockets: 0,
+		installed: true,
 		transcriptions: [] as Transcription[],
 		nextTranscription: undefined as Promise<Response> | undefined,
 	};
@@ -61,8 +62,11 @@ async function fixture() {
 		IS_REACT_ACT_ENVIRONMENT: true,
 		fetch: async (url: string, init?: RequestInit) => {
 			if (url === "/api/stt/token") { state.tokenCalls++; return Response.json({ token: "unused" }); }
-			if (url === "/api/stt/whisper/status") return Response.json(whisperStatusFixture({ platformSupported: true, defaultEngine: "whisper-local", engine: "whisper-local" }));
-			if (url === "/api/settings") return Response.json({ settings: state.record });
+			if (url === "/api/stt/whisper/status") return Response.json(whisperStatusFixture({
+				platformSupported: true, defaultEngine: "whisper-local", engine: "whisper-local",
+				server: { installed: state.installed, sizeBytes: 1 }, models: [{ id: "large-v3-turbo", label: "Large v3 Turbo", sizeBytes: 1, installed: true }],
+			}));
+			if (url === "/api/settings") return Response.json({ settings: state.record, dictationEngine: state.record.dictation?.engine });
 			if (url.startsWith("/api/stt/whisper/transcribe")) {
 				state.transcriptions.push({
 					url, headers: new Headers(init?.headers), body: new Uint8Array(await new Response(init!.body).arrayBuffer()), signal: init?.signal,
@@ -171,6 +175,15 @@ test("hold-to-talk leaves a toggled run alone", async () => {
 	await f.hold(HOLD_DICTATION_END_EVENT);
 	assert.equal(f.dictation.phase, "recording");
 	assert.equal(f.state.transcriptions.length, 0);
+});
+
+test("a missing Whisper download refuses before the mic opens", async () => {
+	const f = await fixture();
+	f.state.installed = false;
+	await act(async () => { f.dictation.toggle(); });
+	await until(() => f.dictation.phase === "idle", "the refusal");
+	assert.ok(f.dictation.error?.startsWith(WHISPER_NOT_READY_PREFIX), f.dictation.error ?? "no error");
+	assert.equal(Worklet.all.length, 0);
 });
 
 test("a not-ready refusal becomes the Settings deep-link error", async () => {

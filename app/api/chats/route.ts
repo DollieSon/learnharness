@@ -1,7 +1,6 @@
 import { BLOG_TITLE_PREFIX, chainsForSelection, formatChainLine } from "@/src/core";
-import { newGraphContextMessage, type GraphContextPick } from "@/src/core";
-import { compactionInFlight, createChat, isTurnRunning, listChats, readSettingsRecord, stores, titleFromPrompt } from "@/src/server";
-import type { ChatListItem } from "@/src/core";
+import { isPluginSessionKindId, newGraphContextMessage, type ChatListItem, type GraphContextPick } from "@/src/core";
+import { compactionInFlight, createBoundPluginSession, createChat, isTurnRunning, listChats, readSettingsRecord, stores, titleFromPrompt } from "@/src/server";
 
 /** The session picker's list: record-derived summaries (phase, pending
  *  question) + live liveness — a running turn marks the session busy
@@ -32,20 +31,30 @@ function blogSiteOf(raw: unknown): string | null {
 }
 
 export async function POST(req: Request) {
-	const body = (await req.json().catch(() => ({}))) as { title?: unknown; kind?: unknown; graphContext?: unknown; url?: unknown };
+	const body = (await req.json().catch(() => ({}))) as { title?: unknown; kind?: unknown; graphContext?: unknown; url?: unknown } | null;
+	if (body === null) return Response.json({ error: "Invalid JSON body" }, { status: 400 });
 	const title = typeof body.title === "string" ? body.title : "";
 	// Practice sessions (owner, 2026-10-04): kind "practice" marks the
 	// record — the practice agent + its tools from turn 1, no extraction.
-	// Blog reviews (blog review plan M4): kind "blog" requires the article's
-	// http(s) URL; the title starts as "Blog · <site>" and the blog job
-	// renames it to the article's title when the brief arrives.
-	const kind = body.kind === "practice" ? ("practice" as const) : body.kind === "blog" ? ("blog" as const) : undefined;
-	let blogSite: string | null = null;
-	if (kind === "blog") {
-		blogSite = blogSiteOf(body.url);
+	// Session kinds (stage B): absent/"teach" → teach, "practice", "blog", or an
+	// ACTIVE plugin session kind's full id; anything else is refused.
+	const sessionUnavailable = () => Response.json({ error: "Unknown or unavailable session kind", code: "session-kind-unavailable" }, { status: 400 });
+	const chatTitle = titleFromPrompt(title || "Untitled session");
+	let chat;
+	if (body.kind === undefined || body.kind === "teach" || body.kind === "practice") {
+		chat = createChat(chatTitle, body.kind === "practice" ? "practice" : undefined);
+	} else if (body.kind === "blog") {
+		// Blog reviews (blog review plan M4): the article's http(s) URL is
+		// required; the title starts as "Blog · <site>" and the blog job
+		// renames it to the article's title when the brief arrives.
+		const blogSite = blogSiteOf(body.url);
 		if (!blogSite) return Response.json({ error: "A blog review needs an http(s) article URL." }, { status: 400 });
+		chat = createChat(`${BLOG_TITLE_PREFIX}${blogSite}`, "blog");
+	} else {
+		if (!isPluginSessionKindId(body.kind)) return sessionUnavailable();
+		chat = await createBoundPluginSession(body.kind, (kind, binding) => createChat(chatTitle, kind, binding));
+		if (!chat) return sessionUnavailable();
 	}
-	const chat = createChat(blogSite ? `${BLOG_TITLE_PREFIX}${blogSite}` : titleFromPrompt(title || "Untitled session"), kind);
 	// PER-SESSION MODELS (owner, 2026-09-28): a session owns its model +
 	// thinking level from birth — stamped verbatim from the STRONG slot,
 	// the new-session default. From here the strong slot never reaches

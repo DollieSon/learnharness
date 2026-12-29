@@ -53,14 +53,14 @@ describe("creating a blog session", () => {
 describe("blog-session prompts", () => {
 	it("prober and teacher compose their blog fragments only in blog sessions", () => {
 		const prober = composeInstructions("prober");
-		const blogProber = composeInstructions("prober", undefined, true);
+		const blogProber = composeInstructions("prober", undefined, false, true);
 		assert.ok(!prober.includes("# This session: a blog review"));
 		assert.ok(blogProber.includes("# This session: a blog review"));
 		assert.ok(blogProber.includes("Dispatch `blog` with the link at once"));
-		const blogTeacher = composeInstructions("teacher", undefined, true);
+		const blogTeacher = composeInstructions("teacher", undefined, false, true);
 		assert.ok(blogTeacher.includes("What it gets right and wrong"));
 		assert.ok(!blogTeacher.includes("Dispatch `blog` with the link at once"), "the prober fragment stays out of the teacher");
-		assert.equal(composeInstructions("practice", undefined, true), composeInstructions("practice"), "practice ignores blog");
+		assert.equal(composeInstructions("practice", undefined, false, true), composeInstructions("practice"), "practice ignores blog");
 	});
 
 	it("blog fragments are known, overridable segments", () => {

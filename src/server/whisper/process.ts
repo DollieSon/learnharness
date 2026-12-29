@@ -28,6 +28,7 @@ import {
 	defaultDictationEngine,
 	type WhisperModelId,
 	type WhisperStatus,
+	type DictationEngineId,
 } from "../../core/dictation.ts";
 import { readSettings } from "../../store/settings.ts";
 import { WHISPER_SERVER_EXE, whisperPaths, type WhisperPaths } from "./manifest.ts";
@@ -39,7 +40,7 @@ export interface WhisperProcessDeps {
 	paths: WhisperPaths;
 	platform: string;
 	/** The effective dictation choice from the settings record. */
-	dictation: () => { engine: "deepgram" | "whisper-local"; model: WhisperModelId };
+	dictation: () => { engine: DictationEngineId; model: WhisperModelId };
 	spawn: (exe: string, args: string[], cwd: string) => ChildProcess;
 	fetch: typeof fetch;
 	freePort: () => Promise<number>;
