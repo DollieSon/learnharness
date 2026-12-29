@@ -20,7 +20,7 @@ import { QuestionDock } from "../components/question-dock.tsx";
 import { ProbeDoneCard } from "../components/artifacts/probe-done-card.tsx";
 import { DispatchCard } from "../components/artifacts/dispatch-card.tsx";
 import { JobsContext } from "../components/jobs-context.ts";
-import { ChatActionsContext } from "../components/chat.tsx";
+import { ChatActionsContext } from "../components/chat-actions.ts";
 import type { JobRecord } from "../src/core/contracts.ts";
 import { AnsweredCard } from "../components/answered-card.tsx";
 import {
@@ -270,10 +270,9 @@ describe("render smoke tests", () => {
 		const answer = buildAnswer(quizQD(), { values: ["Venus"] });
 		const html = renderToStaticMarkup(<AnsweredCard answer={answer} />);
 		assert.match(html, /incorrect/);
-		// Tucked for ALL questions (owner, 2026-10-07): the explanation sits
-		// behind the Why toggle — never center stage.
-		assert.ok(html.includes("tucked-explanation"), "the Why toggle mounts");
-		assert.ok(!html.includes("innermost"), "explanation hidden until opened");
+		// Open beside the answer (owner, 2026-12-26) — no click to read it.
+		assert.ok(html.includes("answer-explanation"), "the Why panel mounts");
+		assert.ok(html.includes("innermost"), "explanation visible immediately");
 		// Glyph-shaped SVG marks (owner preference) — pinned via data-mark.
 		assert.ok(html.includes('data-mark="check"') && html.includes('data-mark="x"'));
 	});
@@ -338,8 +337,8 @@ describe("render smoke tests", () => {
 		// The thinking sits ABOVE the verdict's explanation — the dialogue of
 		// thinking, not an afterthought.
 		assert.ok(
-			html.indexOf("your-thinking") < html.indexOf("tucked-explanation"),
-			"thinking before the explanation toggle",
+			html.indexOf("your-thinking") < html.indexOf("answer-explanation"),
+			"thinking before the explanation",
 		);
 	});
 
@@ -669,21 +668,19 @@ describe("predict vs check rendering", () => {
 		assert.ok(!html.includes(">Quiz<"), "the generic label is retired");
 	});
 
-	it("a prediction answer SHOWS the verdict but TUCKS the explanation behind a toggle", () => {
+	it("a prediction answer shows the verdict AND the explanation", () => {
 		const qd: QuestionData = { ...quizQD(), questionType: "predict" };
 		const answer = buildAnswer(qd, { values: ["Venus"] }); // wrong on purpose
 		const html = renderToStaticMarkup(<AnsweredCard answer={answer} />);
 		assert.ok(html.includes("Prediction"), "the eyebrow distinguishes the card");
 		assert.ok(/incorrect|wrong|&times;|✗/i.test(html), "the verdict still shows (owner: predictions are graded)");
-		assert.ok(!html.includes("Why:"), "the explanation is not center stage");
-		assert.ok(html.includes("tucked-explanation"), "it sits behind the toggle");
+		assert.ok(html.includes("innermost"), "the explanation is open beside the answer");
 	});
 
-	it("a check answer tucks the explanation like every question (owner, 2026-10-07)", () => {
-		const answer = buildAnswer(quizQD(), { values: ["Venus"] });
+	it("no explanation → no empty Why panel", () => {
+		const answer = { ...buildAnswer(quizQD(), { values: ["Venus"] }), explanation: undefined };
 		const html = renderToStaticMarkup(<AnsweredCard answer={answer} />);
-		assert.ok(html.includes("tucked-explanation"), "the prediction tuck is now universal");
-		assert.ok(!html.includes("Why:"), "no inline explanation — behind the toggle");
+		assert.ok(!html.includes("answer-explanation"));
 	});
 
 	it("the reading-thinking channel is LIFTED above the card as its own user-side block", () => {

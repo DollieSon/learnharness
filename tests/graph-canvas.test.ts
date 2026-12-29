@@ -12,6 +12,7 @@
 import assert from "node:assert/strict";
 import { describe, it, it as test } from "node:test";
 import {
+	revealShift,
 	applyClusterLabels,
 	arrowGeometry,
 	isImpNodeId,
@@ -412,5 +413,14 @@ describe("applyClusterLabels (the label-only rename channel)", () => {
 			W, MAXL, measure,
 		);
 		assert.equal(changed, false);
+	});
+});
+
+describe("revealShift (the session panel narrows the canvas)", () => {
+	it("moves only what fell outside, and only as far as the margin", () => {
+		assert.equal(revealShift(400, 800), 0);
+		assert.equal(revealShift(900, 800), -148);
+		assert.equal(revealShift(-10, 800), 58);
+		assert.equal(revealShift(500, 40), -480, "a tiny viewport centers");
 	});
 });

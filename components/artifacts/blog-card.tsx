@@ -3,7 +3,7 @@
 import { useContext } from "react";
 import { CheckIcon, FileTextIcon, GlobeIcon, ShieldAlertIcon, TriangleAlertIcon } from "lucide-react";
 import { DispatchCard } from "@/components/artifacts/dispatch-card";
-import { ChatActionsContext } from "@/components/chat";
+import { ChatActionsContext } from "@/components/chat-actions";
 import type {
 	ArtifactPartProps,
 	BlogHiddenReport,

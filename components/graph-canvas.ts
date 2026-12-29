@@ -136,9 +136,18 @@ export interface CanvasData {
 	fontFamily: string;
 }
 
+/** How far to pan one axis so a screen coordinate sits inside the viewport
+ *  with a margin; 0 when it already does. Exported pure for tests. */
+export function revealShift(at: number, size: number, margin = 48): number {
+	const pad = Math.min(margin, size / 2);
+	return Math.min(Math.max(at, pad), size - pad) - at;
+}
+
 export interface RendererCallbacks {
 	/** A node was clicked (screen position included for card anchoring). */
 	onSelect: (nodeId: string, screenPos: Pt) => void;
+	/** The hovered node changed (null = none, or a drag began). */
+	onHover: (nodeId: string | null, screenPos: Pt) => void;
 	/** Right-click: the picked node (canvas-relative screen position) or
 	 *  null when the pointer hit empty stage — the caller opens/closes
 	 *  its context menu accordingly. (node interlude, wave 7) */
@@ -676,6 +685,9 @@ export class GraphCanvasRenderer {
 			.on("zoom", ({ transform }) => {
 				this.transform = transform;
 				this.markDirty();
+				// The caller drops its hover card on a camera move; the next
+				// pointer move must be free to report the same node again.
+				this.reportedHover = null;
 				// The transform doubles as the persistence payload (view state).
 				this.callbacks.onCameraMove(transform);
 			});
@@ -735,6 +747,7 @@ export class GraphCanvasRenderer {
 						this.zoomBehavior.transform,
 						zoomIdentity.translate(this.viewW / 2 - wx * k, this.viewH / 2 - wy * k).scale(k),
 					);
+					this.revealKeptNode();
 				}
 			}
 			// Redraw SYNCHRONOUSLY: syncSize may have reallocated the backing
@@ -893,6 +906,25 @@ export class GraphCanvasRenderer {
 		if (w >= 10 && h >= 10) this.kFit = fitTransform(this.worldBBox, w, h, 40).k;
 	}
 
+	/** The node every resize must leave in view (null = none): the session
+	 *  panel narrows the canvas, and the node that opened it stays visible. */
+	keepInView(nodeId: string | null): void {
+		this.keptNodeId = nodeId;
+	}
+	private keptNodeId: string | null = null;
+
+	/** Pan just enough to bring the kept node back inside the viewport; no
+	 *  move when it already is. */
+	private revealKeptNode(): void {
+		const node = this.keptNodeId === null ? undefined : this.nodeById.get(this.keptNodeId);
+		if (!node) return;
+		const { x, y, k } = this.transform;
+		const dx = revealShift(node.x * k + x, this.viewW);
+		const dy = revealShift(node.y * k + y, this.viewH);
+		if (dx === 0 && dy === 0) return;
+		select(this.canvas).call(this.zoomBehavior.transform, zoomIdentity.translate(x + dx, y + dy).scale(k));
+	}
+
 	destroy(): void {
 		if (this.frameId !== null) cancelAnimationFrame(this.frameId);
 		if (this.commitTimer) clearTimeout(this.commitTimer);
@@ -927,6 +959,14 @@ export class GraphCanvasRenderer {
 		this.markDirty();
 	};
 
+	/** The last hover reported to the caller (null while dragging). */
+	private reportedHover: string | null = null;
+	private reportHover(nodeId: string | null, pos: Pt): void {
+		if (nodeId === this.reportedHover) return;
+		this.reportedHover = nodeId;
+		this.callbacks.onHover(nodeId, pos);
+	}
+
 	private onPointerMove = (e: PointerEvent) => {
 		const pos = this.eventPos(e);
 		if (this.dragId) {
@@ -943,6 +983,7 @@ export class GraphCanvasRenderer {
 					}
 					this.sim?.alphaTarget(DRAG_ALPHA_TARGET);
 					this.simActive = true;
+					this.reportHover(null, pos);
 					this.markDirty();
 				}
 				const { x: tx, y: ty, k } = this.transform;
@@ -953,6 +994,8 @@ export class GraphCanvasRenderer {
 		}
 		const node = this.pickAt(pos.x, pos.y);
 		if ((node?.id ?? null) !== this.hoverId) this.setHover(node?.id ?? null);
+		// A pressed button means a pan, a touch has no hover: neither previews.
+		this.reportHover(e.buttons === 0 && e.pointerType !== "touch" ? node?.id ?? null : null, pos);
 		this.canvas.style.cursor = node ? "pointer" : "";
 	};
 
@@ -1043,6 +1086,7 @@ export class GraphCanvasRenderer {
 		if (this.dragId) return; // pointer capture keeps the drag alive
 		this.downPos = null;
 		this.setHover(null);
+		this.reportHover(null, { x: 0, y: 0 });
 	};
 
 	// ── Internals ──

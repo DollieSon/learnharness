@@ -62,7 +62,10 @@ export function sessionFindHasForegroundLayer(doc: Document): boolean {
 /** Mounted for the lifetime of ONE Chat (which is keyed by chatId). Closing
  * keeps the query/reading position; changing sessions resets all local state.
  * The bar lives outside scopeRef, so it never finds its own query or count. */
-export function SessionFind({ scopeRef, scrollContextRef }: {
+export function SessionFind({ scopeRef, scrollContextRef, onBeforeFind }: {
+	/** The transcript mounts in steps; Find searches the DOM, so it asks for
+	 *  the rest before opening. */
+	onBeforeFind?: () => void;
 	scopeRef: RefObject<HTMLDivElement | null>;
 	scrollContextRef: RefObject<SessionScrollContext | null>;
 }) {
@@ -86,6 +89,7 @@ export function SessionFind({ scopeRef, scrollContextRef }: {
 	useEffect(() => {
 		const onFind = () => {
 			if (sessionFindHasForegroundLayer(document)) return;
+			onBeforeFind?.();
 			if (!open) previousFocus.current = document.activeElement as HTMLElement | null;
 			setOpen(true);
 			// A second Mod+F focuses/selects the retained query, not a second bar.
@@ -93,7 +97,7 @@ export function SessionFind({ scopeRef, scrollContextRef }: {
 		};
 		window.addEventListener(kbdEventForAction("find"), onFind);
 		return () => window.removeEventListener(kbdEventForAction("find"), onFind);
-	}, [open]);
+	}, [open, onBeforeFind]);
 
 	useEffect(() => {
 		if (!open) return;

@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { ConfidenceRail } from "@/components/confidence-rail";
 import { GlyphMark } from "@/components/ui/glyph-mark";
 import { ThinkingBlock } from "@/components/thinking-block";
@@ -22,7 +21,6 @@ import { answerForPresentation, parseAskInput, parseQuizInput } from "@/src/core
  */
 export function AnsweredCard({ answer: savedAnswer, input }: { answer: QuestionAnswerData; input?: unknown }) {
 	const answer = answerForPresentation(savedAnswer, input);
-	const [whyOpen, setWhyOpen] = useState(false); // the tucked explanation (predictions, owner 2026-10-03)
 	if (answer.dismissed) {
 		return (
 			<div className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">
@@ -33,6 +31,7 @@ export function AnsweredCard({ answer: savedAnswer, input }: { answer: QuestionA
 
 	const isQuiz = answer.kind === "quiz";
 	const isExplain = answer.kind === "explain";
+	const why = isQuiz ? answer.explanation : undefined;
 	const selectedIdx = new Set(answer.answers.map((a) => a.index));
 	const correctIdx = new Set(answer.correctIndices ?? []);
 	// The question's own context rides the ORIGINAL CALL, not the answer
@@ -60,9 +59,15 @@ export function AnsweredCard({ answer: savedAnswer, input }: { answer: QuestionA
 		    p-4 into a 28px void below (12px above); the card's own padding is
 		    the bottom rhythm when a row ends the card. */}
 		<div
-			className="rounded-xl border bg-card p-4 text-card-foreground [&>*:last-child]:mb-0"
+			className="@container rounded-xl border bg-card p-4 text-card-foreground"
 			data-testid="answered-card"
 		>
+		{/* THE WHY SITS BESIDE THE ANSWER (owner, 2026-12-26; replaces the
+		    2026-10-07 toggle): always open, right of the question, so the eye
+		    lands on it without a click. Sized by the CARD, not the window —
+		    a narrow card stacks it below, still open. */}
+		<div className={cn(why && "grid gap-4 @2xl:grid-cols-2 @2xl:gap-6")}>
+		<div className="min-w-0 [&>*:last-child]:mb-0">
 			<div className="mb-1 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
 				{/* The tool's OWN name first (owner 2026-10-09): probe-phase
 			    cards label Probe/Recall — the phase boundary visible in the
@@ -194,33 +199,6 @@ export function AnsweredCard({ answer: savedAnswer, input }: { answer: QuestionA
 				/>
 			)}
 
-			{/* px-3→removed: card p-4 + box px-3 double-inset sat the "Why" label deeper
-			    than the option box edges (owner, round 3). Sides flush with everything
-			    else; py-2 stays for vertical air. */}
-			{isQuiz && answer.explanation && (
-				/* The TUCKED explanation — ALL questions (owner, 2026-10-07): the
-				   verdict shows, the explanation sits collapsed behind the Why
-				   toggle — viewable, never center stage. Identical to the
-				   prediction pattern it generalizes (owner, 2026-10-03). */
-				<div className="mt-2" data-testid="tucked-explanation">
-					<button
-						type="button"
-						onClick={() => setWhyOpen((v) => !v)}
-						className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-					>
-						{whyOpen ? "Hide why" : "Why"}
-					</button>
-					{whyOpen && (
-						<div className="mt-1.5 rounded-lg bg-muted py-2 text-sm text-foreground/50">
-							<span className="font-medium text-muted-foreground">Why: </span>
-							{/* Keep the first paragraph beside the label, not every paragraph:
-							   later paragraphs must retain their recovered document structure. */}
-							<ToolContentResponse className="inline [&>p:first-child]:inline [&>p:first-child]:m-0">{answer.explanation}</ToolContentResponse>
-						</div>
-					)}
-				</div>
-			)}
-
 			{/* The explain reveal (owner ruling 2026-09-27): the committed answer
 			    — one field, reasoning included — shown on submit; no verdict,
 			    the model's next reply IS the grading. */}
@@ -230,6 +208,17 @@ export function AnsweredCard({ answer: savedAnswer, input }: { answer: QuestionA
 					<ToolContentResponse className="inline [&>p:first-child]:inline [&>p:first-child]:m-0">{answer.committed}</ToolContentResponse>
 				</div>
 			)}
+		</div>
+		{why && (
+			<div
+				className="min-w-0 border-t pt-4 text-sm @2xl:border-t-0 @2xl:border-l @2xl:pt-0 @2xl:pl-6"
+				data-testid="answer-explanation"
+			>
+				<div className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Why</div>
+				<ToolContentResponse className="[&>p+p]:mt-2">{why}</ToolContentResponse>
+			</div>
+		)}
+		</div>
 		</div>
 		</>
 	);
